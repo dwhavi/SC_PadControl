@@ -78,8 +78,11 @@ with tempfile.TemporaryDirectory() as tmp, sync_playwright() as p:
  assert 'Quantainium' in page.locator('#miningInfoList').text_content()
  page.locator('#tabs button').nth(1).click();page.wait_for_timeout(300)
  assert page.locator('#refinePanel').is_visible()
+ assert page.locator('#refineMineralChecks input[type="checkbox"]').count()>0
+ assert '체크하세요' in page.locator('#refineInfoList').text_content()
+ page.evaluate("document.querySelectorAll('#refineMineralChecks input').forEach(e=>{e.checked=(e.value==='Quantainium');e.dispatchEvent(new Event('change',{bubbles:true}))})")
+ page.wait_for_timeout(150)
  assert page.locator('.refine-table').count()>0
- page.locator('#refineSearch').fill('Quantainium');page.wait_for_timeout(150)
  assert 'Quantainium' in page.locator('#refineInfoList').text_content()
  before=len(requests)
  page.locator('#tabs button').nth(2).click();page.wait_for_timeout(100)

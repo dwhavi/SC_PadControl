@@ -426,6 +426,13 @@
   <div id="miningInfoList"><p class="mining-info-note">채광 정보를 불러오는 중입니다…</p></div>
 </section>
 <section id="refinePanel" hidden aria-label="정제 및 판매 정보">
+  <fieldset class="filter-group"><legend>광물 (선택한 것만 표시)</legend>
+    <div class="check-row" id="refineMineralChecks"></div>
+  </fieldset>
+  <div class="mining-actions">
+    <button id="refineSelectAll" type="button">광물 전체 선택</button>
+    <button id="refineClearAll" type="button">광물 선택 해제</button>
+  </div>
   <div class="mining-info-controls">
     <input id="refineSearch" type="search" placeholder="광물 검색 (예: Quantainium)" aria-label="정제 판매 검색">
     <select id="refineSort" aria-label="정제 정렬 기준">
@@ -435,7 +442,7 @@
       <option value="fee">수수료 낮은 순</option>
     </select>
   </div>
-  <p class="mining-info-note">정제 방식 9종의 수율·시간·수수료와 광물별 판매처(상위 가격)입니다. 시간당 가치는 판매가 × 수율 ÷ 시간 기준 참고 지표입니다. 가격은 변동될 수 있습니다.</p>
+  <p class="mining-info-note">체크한 광물의 정제 방식 9종 수율·시간·수수료·시간당 가치와 판매처(상위 가격)만 보여줍니다. 시간당 가치는 판매가 × 수율 ÷ 시간 기준 참고 지표입니다. 가격은 변동될 수 있습니다.</p>
   <div id="refineInfoList"><p class="mining-info-note">정제 정보를 불러오는 중입니다…</p></div>
 </section>
 <div id="miningBar"><span id="miningText">스캔 OFF</span><label>간격 <input id="miningInterval" type="number" min="1" max="30" step="1" value="5"> 초</label><button id="miningStop">스캔 중단</button></div>
@@ -1080,7 +1087,10 @@ function fillChecks(id, values, labels, defaults) {
     const label = document.createElement('label');
     const cb = document.createElement('input');
     cb.type = 'checkbox'; cb.value = v; cb.checked = defaults.includes(v);
-    cb.addEventListener('change', () => { drawMiningInfo(); });
+    cb.addEventListener('change', () => {
+      if (id === 'refineMineralChecks') drawRefineInfo();
+      else drawMiningInfo();
+    });
     label.append(cb, document.createTextNode(labels[v] || v));
     box.appendChild(label);
   });
@@ -1093,6 +1103,8 @@ function buildInfoFilters() {
   fillChecks('miningMethodChecks', methods, {Ship: 'Ship (함선)', ROC: 'ROC (차량)', Hand: 'Hand (손채굴)'}, methods);
   fillChecks('miningSystemChecks', systems, {}, systems);
   fillChecks('miningMineralChecks', minerals, {}, minerals);
+  // 정제·판매 탭은 처음엔 아무것도 체크하지 않는다 (선택한 것만 표시).
+  fillChecks('refineMineralChecks', minerals, {}, []);
 }
 function aggregatedLocations() {
   const methods = checkedValues('miningMethodChecks');
@@ -1160,7 +1172,13 @@ function drawRefineInfo() {
   if (!MINING_INFO) { list.innerHTML = '<p class="mining-info-note">정제 정보를 불러오는 중입니다…</p>'; return; }
   const q = (document.getElementById('refineSearch')?.value || '').trim().toLowerCase();
   const sortMode = document.getElementById('refineSort')?.value || 'time';
-  let minerals = (MINING_INFO.minerals || []).filter(m => !q || m.name.toLowerCase().includes(q));
+  const boxesBuilt = document.getElementById('refineMineralChecks')?.dataset.built === '1';
+  const selected = new Set(checkedValues('refineMineralChecks'));
+  if (!boxesBuilt || selected.size === 0) {
+    list.innerHTML = '<p class="mining-info-note">위에서 광물을 체크하세요. 체크한 광물의 정제·판매 정보만 표시됩니다.</p>';
+    return;
+  }
+  let minerals = (MINING_INFO.minerals || []).filter(m => selected.has(m.name) && (!q || m.name.toLowerCase().includes(q)));
   minerals.sort((a, b) => (b.price || 0) - (a.price || 0) || a.name.localeCompare(b.name));
   if (!minerals.length) { list.innerHTML = '<p class="mining-info-note">검색 결과가 없습니다.</p>'; return; }
   list.replaceChildren();
@@ -1226,6 +1244,14 @@ document.getElementById('miningSelectAll')?.addEventListener('click', () => {
 document.getElementById('miningClearAll')?.addEventListener('click', () => {
   document.querySelectorAll('#miningMineralChecks input[type="checkbox"]').forEach(e => { e.checked = false; });
   drawMiningInfo();
+});
+document.getElementById('refineSelectAll')?.addEventListener('click', () => {
+  document.querySelectorAll('#refineMineralChecks input[type="checkbox"]').forEach(e => { e.checked = true; });
+  drawRefineInfo();
+});
+document.getElementById('refineClearAll')?.addEventListener('click', () => {
+  document.querySelectorAll('#refineMineralChecks input[type="checkbox"]').forEach(e => { e.checked = false; });
+  drawRefineInfo();
 });
 mainKeys.forEach(k=>{const o=document.createElement('option');o.value=k;o.textContent=k.toUpperCase() || '키 선택';document.getElementById('keyMain').appendChild(o);});
 ['lctrl','rctrl','lalt','ralt','lshift','rshift'].forEach(k=>{const label=document.createElement('label');const cb=document.createElement('input');cb.type='checkbox';cb.value=k;cb.onchange=previewSettingKey;label.append(cb,document.createTextNode(k.toUpperCase()));document.getElementById('keyMods').appendChild(label);});
