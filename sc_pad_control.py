@@ -2195,6 +2195,12 @@ class OverlayWindow:
         self.win.bind("<ButtonPress-1>", self._press)
         self.win.bind("<B1-Motion>", self._move)
         self.win.bind("<ButtonRelease-1>", self._release)
+        # Label 위에서도 드래그가 시작되도록 자식에 같은 바인딩을 건다.
+        # (윈도우 자체 바인딩만으로는 글자 픽셀을 벗어난 클릭이 label에 닿지 않을 수 있음)
+        for lbl in self.lines:
+            lbl.bind("<ButtonPress-1>", self._press)
+            lbl.bind("<B1-Motion>", self._move)
+            lbl.bind("<ButtonRelease-1>", self._release)
         _win32_set_clickthrough(self.win, True)
 
     def _fit_width(self):
@@ -2249,7 +2255,11 @@ class OverlayWindow:
                                     fg=_ORANGE, font=self.FONT)
             for lbl in self.lines[1:]:
                 lbl.configure(text="")
+            # 조정 중에는 창 전체를 배경으로 채워 글자 바깥 영역도 클릭·드래그 가능하게 한다.
             self._fit_height()
+            self.win.update_idletasks()
+            h = max(self.win.winfo_height(), 1)
+            self.win.geometry(f"{int(self.cfg.get('overlay_width', 380))}x{h}+{self.win.winfo_x()}+{self.win.winfo_y()}")
             _win32_set_clickthrough(self.win, False)
         else:
             self.win.configure(bg=_BG)
