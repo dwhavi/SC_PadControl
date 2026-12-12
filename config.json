@@ -11,6 +11,7 @@
   "poll_interval_ms": 500,
   "ocr_engine": "auto",
   "overlay_enabled": true,
+  "overlay_retain_s": 30,
   "overlay_x": 1150,
   "overlay_y": 320,
   "overlay_width": 380,

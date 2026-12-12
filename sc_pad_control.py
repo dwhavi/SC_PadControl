@@ -41,6 +41,7 @@ DEFAULTS = {
     "poll_interval_ms": 500,
     "ocr_engine": "auto",
     "overlay_enabled": True,
+    "overlay_retain_s": 30,
     "overlay_x": 1150,
     "overlay_y": 320,
     "overlay_width": 380,
@@ -554,21 +555,38 @@ class Capturer:
 # ---------------------------------------------------------------- 상태/서버
 
 class ScanState:
-    def __init__(self, sig_table, minerals, equipment, thresholds):
+    def __init__(self, sig_table, minerals, equipment, thresholds, retain_s=30):
         self._lock = threading.Lock()
         self._state = {
             "phase": "idle", "rs": None, "matches": [], "composition": [],
             "inert_pct": None, "resistance_pct": None, "instability": None,
             "mass": None, "rock_verdict": None,
-            "equipment_name": equipment.get("name", ""), "updated_at": None}
+            "equipment_name": equipment.get("name", ""), "updated_at": None,
+            "expires_at": None}
         self._sig_table = sig_table
         self._minerals = minerals
         self._equipment = equipment
         self._thresholds = thresholds
+        try:
+            self._retain_s = max(0.0, float(retain_s))
+        except (TypeError, ValueError):
+            self._retain_s = 30.0
+
+    @staticmethod
+    def _has_result(state):
+        return bool(state.get("rs") or state.get("composition")
+                    or state.get("rock_verdict") is not None)
 
     def get(self):
         with self._lock:
-            return dict(self._state)
+            now = time.monotonic()
+            if (self._has_result(self._state)
+                    and self._state.get("expires_at") is not None
+                    and now >= self._state["expires_at"]):
+                self._reset_locked()
+            out = dict(self._state)
+            out.pop("expires_at", None)
+            return out
 
     def _enrich_matches(self, rs, tolerance=2):
         matches = match_signature(rs, self._sig_table, tolerance=0) or \
@@ -581,9 +599,11 @@ class ScanState:
 
     def update_scan(self, rs=None, panel=None, phase="scan"):
         with self._lock:
+            changed = False
             if rs is not None:
                 self._state["rs"] = rs
                 self._state["matches"] = self._enrich_matches(rs)
+                changed = True
             if panel is not None:
                 self._state["composition"] = panel.get("minerals", [])
                 self._state["inert_pct"] = panel.get("inert_pct")
@@ -594,16 +614,24 @@ class ScanState:
                     panel.get("resistance_pct"), panel.get("instability"),
                     self._equipment, self._thresholds)
                 phase = "close_scan"
+                changed = True
             self._state["phase"] = phase
             self._state["updated_at"] = time.strftime("%H:%M:%S")
+            if changed:
+                # 마지막 성공 스캔 시점부터 retain_s 동안 표시를 유지한다.
+                # 그 사이 새 결과가 없어도(근접 OCR 실패 등) 지우지 않는다.
+                self._state["expires_at"] = time.monotonic() + self._retain_s
+
+    def _reset_locked(self):
+        self._state.update({
+            "phase": "idle", "rs": None, "matches": [], "composition": [],
+            "inert_pct": None, "resistance_pct": None, "instability": None,
+            "mass": None, "rock_verdict": None, "expires_at": None})
 
     def clear(self):
         with self._lock:
-            self._state.update({
-                "phase": "idle", "rs": None, "matches": [], "composition": [],
-                "inert_pct": None, "resistance_pct": None, "instability": None,
-                "mass": None, "rock_verdict": None,
-                "updated_at": time.strftime("%H:%M:%S")})
+            self._reset_locked()
+            self._state["updated_at"] = time.strftime("%H:%M:%S")
 
 
 
@@ -2830,8 +2858,8 @@ def capture_loop(cfg, state):
                     state.clear();last_rs=None
                     continue
                 _mining_update(region=tracker.region,tracking="시그니처 추적 중" if rs else "중앙 HUD 재탐색 중")
-                if time.monotonic()-tracker.last_seen>3:
-                    state.clear();last_rs=None
+                # 새 RS가 잠깐 안 보여도 마지막 결과는 30초(overlay_retain_s) 유지한다.
+                # ScanState.get()이 만료 시점에 알아서 비운다.
                 interval=max(interval,.8)
             elif rs_wide:
                 # 함선이 바라보는 방향에 따라 RS 숫자 위치가 바뀌므로 넓은
@@ -2935,7 +2963,8 @@ def main():
     state = ScanState(load_data("signatures.json"),
                       load_data("minerals.json")["minerals"],
                       load_data("equipment.json"),
-                      cfg.get("verdict_thresholds", {}))
+                      cfg.get("verdict_thresholds", {}),
+                      retain_s=cfg.get("overlay_retain_s", 30))
     port = cfg.get("port", 8377)
     threading.Thread(target=capture_loop, args=(cfg, state),
                      daemon=True).start()
