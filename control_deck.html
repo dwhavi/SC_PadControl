@@ -343,6 +343,28 @@
     .ship-fit #powerControls { grid-template-columns:repeat(3,minmax(0,1fr)) .7fr; }
     .ship-fit #powerControls [data-id="power-reset"] .lbl { max-width:3em; }
   }
+  /* 채광 정보 탭 (조회 전용) */
+  #miningInfoPanel { padding:12px 14px 18px; }
+  .mining-info-controls { display:flex; flex-wrap:wrap; gap:8px; margin-bottom:10px; }
+  .mining-info-controls input[type="search"],
+  .mining-info-controls select { flex:1 1 140px; min-width:0; background:#0b1721; color:var(--fg);
+    border:1px solid rgba(110,168,198,.35); border-radius:9px; padding:10px 12px; font-size:14px; }
+  .mining-info-note { font-size:11px; color:var(--dim); margin:0 0 10px; line-height:1.5; }
+  .mining-card { border:1px solid rgba(110,168,198,.20); background:linear-gradient(160deg,#142333,#0c141f);
+    border-radius:13px; padding:12px 13px; margin-bottom:10px; }
+  .mining-card h3 { margin:0 0 4px; font-size:16px; color:#eaf2f9; }
+  .mining-card .sub { font-size:12px; color:var(--dim); margin:0 0 8px; line-height:1.5; }
+  .mining-card .rowline { display:flex; justify-content:space-between; gap:10px; font-size:13px; padding:3px 0; }
+  .mining-card .rowline b { color:var(--accent-2); font-variant-numeric:tabular-nums; }
+  .mining-card .spots { margin-top:8px; border-top:1px solid rgba(120,170,200,.14); padding-top:8px; }
+  .mining-card .spots div { font-size:12px; color:#b7c8d5; padding:2px 0; display:flex; justify-content:space-between; gap:8px; }
+  .mining-card .spots b { color:var(--accent-2); }
+  .refine-toggle { margin-top:8px; width:100%; padding:9px; border-radius:9px; cursor:pointer;
+    border:1px solid rgba(240,168,110,.4); background:#2a1c11; color:#ffd9b8; font-size:13px; }
+  .refine-table { width:100%; border-collapse:collapse; margin-top:8px; font-size:12px; }
+  .refine-table th, .refine-table td { padding:5px 6px; border-bottom:1px solid rgba(120,170,200,.14); text-align:right; }
+  .refine-table th:first-child, .refine-table td:first-child { text-align:left; }
+  .refine-table .best { color:#74f5b1; font-weight:700; }
   @media(orientation:landscape) and (max-height:600px) {
     body.ship-fit { grid-template-columns:minmax(270px,38%) minmax(0,1fr);
       grid-template-rows:34px 36px 22px minmax(0,1fr) 52px auto auto 28px 18px;
@@ -374,6 +396,27 @@
 <nav id="tabs" aria-label="덱 페이지"></nav>
 <section id="pageHeading"><div><h2 id="pageName"></h2><p id="pageDescription"></p></div><span id="pageCount"></span></section>
 <main id="grid"></main>
+<section id="miningInfoPanel" hidden aria-label="채광 정보 조회">
+  <div class="mining-info-controls">
+    <input id="miningSearch" type="search" placeholder="광물·위치 검색 (예: Quantainium, Clio)" aria-label="채광 정보 검색">
+    <select id="miningMethod" aria-label="채굴 방법 필터">
+      <option value="">방법: 전체</option><option value="Ship">Ship (함선)</option>
+      <option value="ROC">ROC (차량)</option><option value="Hand">Hand (손채굴)</option>
+    </select>
+    <select id="miningSort" aria-label="정렬 기준">
+      <option value="time">시간대비 산출량 높은 순</option>
+      <option value="expect">기대가치(확률×가격) 높은 순</option>
+      <option value="price">판매가 높은 순</option>
+      <option value="chance">확률 높은 순</option>
+      <option value="name">이름순</option>
+    </select>
+    <select id="miningRefine" aria-label="정제 방식">
+      <option value="">정제: 방식별 비교 (아래 카드에서 확인)</option>
+    </select>
+  </div>
+  <p class="mining-info-note">시간대비 산출량은 최고 확률 위치에서 바위 1개당 기대 정제 산출량 ÷ 정제 대기시간(32 SCU 기준)으로 계산한 참고 지표입니다. 실제 이동·파쇄 시간은 포함하지 않습니다. 가격은 정제 판매가(SCU당) 기준입니다.</p>
+  <div id="miningInfoList"><p class="mining-info-note">채광 정보를 불러오는 중입니다…</p></div>
+</section>
 <div id="miningBar"><span id="miningText">스캔 OFF</span><label>간격 <input id="miningInterval" type="number" min="1" max="30" step="1" value="5"> 초</label><button id="miningStop">스캔 중단</button></div>
 <div id="seqBar" role="status"><span id="seqText"></span><button id="seqCancel" type="button">중단</button></div>
 <div class="row" id="utilityRow">
@@ -488,6 +531,12 @@ function render() {
   const L = S.layout;
   const pages = L.pages || [];
   if (S.page >= pages.length) S.page = 0;
+  // 첫 진입 시 기본 페이지는 채굴 탭 (채광 정보는 조회 전용이라 뒤에 둔다)
+  if (!S._pageInit && pages.length) {
+    const mi = pages.findIndex(p => p.id === 'mining');
+    if (mi >= 0) S.page = mi;
+    S._pageInit = true;
+  }
   const tabs = document.getElementById('tabs');
   tabs.innerHTML = '';
   pages.forEach((p, i) => {
@@ -500,15 +549,19 @@ function render() {
   });
   const originalPage = pages[S.page] || {buttons:[]};
   const page = originalPage.id==='ship' ? {...originalPage,buttons:originalPage.buttons.filter(b=>!['scm','nav','dock','dock-camera','thirdperson','freelook'].includes(b.id))} : originalPage;
+  const infoPage = page.id==='mining-info';
   document.body.classList.toggle('ship-fit',page.id==='ship');
-  document.body.classList.toggle('mining-only',page.id==='mining');
+  document.body.classList.toggle('mining-only',page.id==='mining'||infoPage);
+  document.getElementById('miningInfoPanel').hidden = !infoPage;
+  document.getElementById('pageCount').textContent = infoPage ? `${(MINING_INFO?.minerals||[]).length}종` : page.buttons.filter(b => !b.unbound && b.keys).length + ' / ' + page.buttons.length + ' 연결';
+  if (infoPage) { loadMiningInfo(); drawMiningInfo(); }
   if(page.id==='ship')window.scrollTo(0,0);
   document.getElementById('policyNote').textContent=page.id==='ship'
     ? '입력 전용 · 게임 상태 아님 · 자동 시퀀스 사용 주의'
     : '입력 전용 · 표시 색상은 게임 상태가 아닙니다 · 시퀀스 자동 입력의 이용약관/안티치트 안전은 보장하지 않습니다';
   document.getElementById('pageName').textContent = page.name || '';
   document.getElementById('pageDescription').textContent = page.description || '';
-  document.getElementById('pageCount').textContent = page.buttons.filter(b => !b.unbound && b.keys).length + ' / ' + page.buttons.length + ' 연결';
+  if (!infoPage) document.getElementById('pageCount').textContent = page.buttons.filter(b => !b.unbound && b.keys).length + ' / ' + page.buttons.length + ' 연결';
   const status = document.getElementById('deckStatus');
   status.className = L.actionmaps_active ? 'ready' : '';
   status.textContent = L.actionmaps_active ? '키 연결 · XML / 사용자 지정 표기를 확인하세요. 중복·미지정 키는 입력하지 않습니다.' : 'PC에서 XML을 선택하거나 상단 키 설정에서 지정하세요. 미지정 버튼은 잠깁니다. ESC는 고정 키입니다.';
@@ -951,6 +1004,141 @@ async function saveSetting(reset) {
 const mainKeys=['',...Array.from({length:12},(_,i)=>'f'+(i+1)),...'0123456789',...'bcfghijklmnoprtuvxyz',
  'tab','enter','esc','backspace','delete','insert','home','end','pageup','pagedown','minus','equal','lbracket','rbracket','semicolon','apostrophe','comma','period','slash','backslash','backquote',
  ...Array.from({length:10},(_,i)=>'np_'+i),'np_add','np_subtract','np_multiply','np_divide','np_period','mouse1','mouse2','mouse3','mwheel_up','mwheel_down'];
+
+/* 채광 정보 탭: 조회 전용 (입력 전송 없음) */
+let MINING_INFO = null, miningInfoBusy = false;
+const fmtInt = n => (n==null ? '—' : Number(n).toLocaleString('ko-KR'));
+const fmtPct = n => (n==null ? '—' : Number(n).toFixed(1) + '%');
+// 시간대비 산출량: 최고 확률 위치의 기대 정제 SCU(바위 1개=1 SCU 가정) ÷ 시간당 비율.
+// 정제 대기시간은 32 SCU 배치 기준이므로 32를 곱해 시간당 기대 SCU로 환산한다.
+function miningMetrics(m, meth) {
+  const chance = Number(m.best_chance || 0) / 100;
+  const y = meth ? Number(meth.yield_pct || 0) / 100 : 0;
+  const t = meth ? Number(meth.time_h_per_32 || 0) : 0;
+  const expectScu = chance * y;
+  const perHour = t > 0 ? expectScu * 32 / t : 0;
+  const expectValue = m.price ? chance * Number(m.price) : 0;
+  return { chance, expectScu, perHour, expectValue };
+}
+function bestRefineMethod(m, minerals) {
+  let best = null;
+  for (const meth of (MINING_INFO?.refining_methods || [])) {
+    const met = miningMetrics(m, meth);
+    const score = met.perHour * (m.price || 0);
+    if (!best || score > best.score) best = { meth, met, score };
+  }
+  return best;
+}
+async function loadMiningInfo() {
+  if (MINING_INFO || miningInfoBusy) return;
+  miningInfoBusy = true;
+  try {
+    const r = await fetch('/api/mining-info', {headers: {'X-Pairing-Code': S.code}});
+    if (r.status === 401) { showPair('채광 정보를 보려면 페어링하세요'); return; }
+    if (!r.ok) throw new Error('load failed');
+    MINING_INFO = await r.json();
+    const sel = document.getElementById('miningRefine');
+    sel.replaceChildren(new Option('정제: 방식별 비교 (아래 카드에서 확인)', ''));
+    (MINING_INFO.refining_methods || []).forEach(meth => sel.appendChild(new Option(meth.name_ko + ' (' + meth.name + ')', meth.name)));
+    drawMiningInfo();
+  } catch (e) {
+    const list = document.getElementById('miningInfoList');
+    if (list) list.innerHTML = '<p class="mining-info-note">채광 정보를 불러오지 못했습니다. PC 연결을 확인하세요.</p>';
+  } finally { miningInfoBusy = false; }
+}
+function filteredMinerals() {
+  if (!MINING_INFO) return [];
+  const q = (document.getElementById('miningSearch')?.value || '').trim().toLowerCase();
+  const method = document.getElementById('miningMethod')?.value || '';
+  const sort = document.getElementById('miningSort')?.value || 'time';
+  const methName = document.getElementById('miningRefine')?.value || '';
+  const meth = (MINING_INFO.refining_methods || []).find(x => x.name === methName) || null;
+  const bestMeth = (MINING_INFO.refining_methods || []).slice().sort((a,b)=>(b.yield_pct/a.time_h_per_32)-(a.yield_pct/b.time_h_per_32))[0] || null;
+  const useMeth = meth || bestMeth;
+  let rows = (MINING_INFO.minerals || []).filter(m => {
+    if (method && !(m.locations || []).some(s => s.method === method)) return false;
+    if (!q) return true;
+    const hay = [m.name, m.best_location, m.best_system, m.rarity, ...(m.locations||[]).map(s=>s.location+' '+s.system+' '+s.method)].join(' ').toLowerCase();
+    return hay.includes(q);
+  });
+  const key = m => {
+    const met = miningMetrics(m, useMeth);
+    if (sort === 'price') return -(m.price || 0);
+    if (sort === 'chance') return -(Number(m.best_chance || 0));
+    if (sort === 'expect') return -met.expectValue;
+    if (sort === 'name') return m.name;
+    return -met.perHour * (m.price || 0);
+  };
+  rows.sort((a,b) => { const ka=key(a), kb=key(b); return (ka<kb?-1:ka>kb?1:0) || a.name.localeCompare(b.name); });
+  return rows;
+}
+function drawMiningInfo() {
+  const list = document.getElementById('miningInfoList');
+  if (!list) return;
+  if (!MINING_INFO) { list.innerHTML = '<p class="mining-info-note">채광 정보를 불러오는 중입니다…</p>'; return; }
+  const methName = document.getElementById('miningRefine')?.value || '';
+  const rows = filteredMinerals();
+  if (!rows.length) { list.innerHTML = '<p class="mining-info-note">검색 결과가 없습니다.</p>'; return; }
+  list.replaceChildren();
+  rows.forEach(m => {
+    const card = document.createElement('article'); card.className = 'mining-card';
+    const h = document.createElement('h3'); h.textContent = m.name; card.appendChild(h);
+    const sub = document.createElement('p'); sub.className = 'sub';
+    sub.textContent = [m.rarity, m.rs ? ('RS ' + m.rs) : '', m.best_system, m.best_method].filter(Boolean).join(' · ');
+    card.appendChild(sub);
+    const bestLine = document.createElement('div'); bestLine.className = 'rowline';
+    bestLine.innerHTML = '<span>최고 위치</span><b>' + esc(m.best_location || '—') + '</b>'; card.appendChild(bestLine);
+    const lines = [
+      ['출현 확률(최고)', fmtPct(m.best_chance)],
+      ['정제 판매가', m.price ? fmtInt(m.price) + ' aUEC/SCU' : '가격 정보 없음'],
+    ];
+    const meth0 = (MINING_INFO.refining_methods||[]).find(x=>x.name===methName) || bestRefineMethod(m)?.meth;
+    if (meth0) { const met = miningMetrics(m, meth0); lines.push(['시간대비 산출량', met.perHour.toFixed(3) + ' SCU/h (' + meth0.name_ko + ')']); }
+    lines.forEach(([k,v]) => { const d=document.createElement('div'); d.className='rowline'; d.innerHTML='<span>'+esc(k)+'</span><b>'+esc(v)+'</b>'; card.appendChild(d); });
+    const spots = (m.locations||[]).slice(0,5);
+    if (spots.length) {
+      const box = document.createElement('div'); box.className = 'spots';
+      spots.forEach(s => { const d=document.createElement('div'); d.innerHTML='<span>'+esc(s.location)+' · '+esc(s.system)+' · '+esc(s.method)+'</span><b>'+fmtPct(s.chance)+'</b>'; box.appendChild(d); });
+      card.appendChild(box);
+    }
+    const btn = document.createElement('button'); btn.type='button'; btn.className='refine-toggle'; btn.textContent = '정제 방식별 비교 보기';
+    const tableWrap = document.createElement('div'); tableWrap.hidden = true;
+    const toggleRefine = () => {
+      tableWrap.hidden = !tableWrap.hidden;
+      btn.textContent = tableWrap.hidden ? '정제 방식별 비교 보기' : '정제 방식별 비교 닫기';
+      if (!tableWrap.hidden && !tableWrap.childNodes.length) {
+        const tbl = document.createElement('table'); tbl.className = 'refine-table';
+        tbl.innerHTML = '<thead><tr><th>정제 방식</th><th>수율</th><th>시간(32SCU)</th><th>수수료</th><th>시간당 산출</th></tr></thead>';
+        const tbody = document.createElement('tbody');
+        const scored = (MINING_INFO.refining_methods||[]).map(meth => ({meth, met: miningMetrics(m, meth)}))
+          .sort((a,b)=> (b.met.perHour*(m.price||0))-(a.met.perHour*(m.price||0)));
+        scored.forEach((row, idx) => {
+          const tr = document.createElement('tr');
+          const hrs = row.meth.time_h_per_32;
+          const timeTxt = hrs >= 1 ? hrs.toFixed(1).replace(/\.0$/,'') + 'h' : Math.round(hrs*60) + 'm';
+          tr.innerHTML = '<td>' + esc(row.meth.name_ko) + (idx===0 ? ' <span class="best">★ 시간대비 1위</span>' : '') +
+            '<br><span style="color:var(--dim)">' + esc(row.meth.name) + ' · ' + esc(row.meth.speed) + '</span></td>' +
+            '<td>' + row.meth.yield_pct + '%</td><td>' + timeTxt + '</td><td>' + fmtInt(row.meth.fee_per_batch) + '</td>' +
+            '<td class="' + (idx===0?'best':'') + '">' + row.met.perHour.toFixed(3) + ' SCU/h</td>';
+          tbody.appendChild(tr);
+        });
+        tbl.appendChild(tbody); tableWrap.appendChild(tbl);
+        const note = document.createElement('p'); note.className='mining-info-note';
+        note.textContent = m.price ? ('32 SCU 배치 기준 예시: 정제 판매가 ' + fmtInt(m.price) + ' aUEC/SCU × 수율 × 32에서 수수료를 뺀 값으로 비교하세요. 인게임 터널/보너스·가격 변동에 따라 달라집니다.') : '가격 정보가 없어 산출량만 비교합니다.';
+        tableWrap.appendChild(note);
+      }
+    };
+    btn.addEventListener('pointerdown', e => { e.preventDefault(); toggleRefine(); });
+    card.append(btn, tableWrap);
+    list.appendChild(card);
+  });
+}
+['miningSearch','miningMethod','miningSort','miningRefine'].forEach(id => {
+  const el = document.getElementById(id);
+  if (!el) return;
+  el.addEventListener('input', drawMiningInfo);
+  el.addEventListener('change', drawMiningInfo);
+});
 mainKeys.forEach(k=>{const o=document.createElement('option');o.value=k;o.textContent=k.toUpperCase() || '키 선택';document.getElementById('keyMain').appendChild(o);});
 ['lctrl','rctrl','lalt','ralt','lshift','rshift'].forEach(k=>{const label=document.createElement('label');const cb=document.createElement('input');cb.type='checkbox';cb.value=k;cb.onchange=previewSettingKey;label.append(cb,document.createTextNode(k.toUpperCase()));document.getElementById('keyMods').appendChild(label);});
 document.getElementById('settingsOpen').onclick=openKeySettings;

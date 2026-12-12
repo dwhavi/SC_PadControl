@@ -53,28 +53,34 @@ class DeckTests(unittest.TestCase):
             self.assertEqual(self.client.post('/api/input',headers=self.headers,json={'type':'up','key':'u'}).status_code,200)
     def test_layout_defaults_no_paths(self):
         d=self.client.get('/api/layout').json()
-        self.assertEqual(len(d['pages']),4)
+        self.assertEqual(len(d['pages']),5)
+        self.assertEqual(d['pages'][0]['id'],'mining-info')
+        self.assertEqual(d['pages'][0]['buttons'],[])
         self.assertNotIn('actionmaps_path',d)
         self.assertFalse(d['actionmaps_active'])
+    def mining_info_page(self, d):
+        return next(p for p in d['pages'] if p['id']=='mining-info')
+    def mining_page(self, d):
+        return next(p for p in d['pages'] if p['id']=='mining')
     def test_rebind(self):
         self.xml('<ActionMaps><actionmap name="seat_general"><action name="v_set_mining_mode"><rebind input="kb1_lalt+m"/></action></actionmap></ActionMaps>')
         d=self.client.get('/api/layout').json()
-        self.assertEqual(d['pages'][0]['buttons'][0]['keys'],'lalt+m')
+        self.assertEqual(self.mining_page(d)['buttons'][0]['keys'],'lalt+m')
         self.assertNotIn('actionmaps_path',d)
     def test_joystick_partial_stays_disabled(self):
         self.xml('<ActionMaps><actionmap name="seat_general"><action name="v_set_mining_mode"><rebind input="js1_button7"/></action></actionmap></ActionMaps>')
-        b=self.client.get('/api/layout').json()['pages'][0]['buttons'][0]
+        b=self.mining_page(self.client.get('/api/layout').json())['buttons'][0]
         self.assertEqual(b['keys'],'');self.assertTrue(b['unbound'])
     def test_explicit_unbind(self):
         self.xml('<ActionMaps><actionmap name="seat_general"><action name="v_set_mining_mode"><rebind input="kb1_ "/></action></actionmap></ActionMaps>')
-        b=self.client.get('/api/layout').json()['pages'][0]['buttons'][0]
+        b=self.mining_page(self.client.get('/api/layout').json())['buttons'][0]
         self.assertTrue(b['unbound']);self.assertEqual(b['keys'],'')
     def test_invalid_xml(self):
         self.xml('<broken')
         self.assertFalse(self.client.get('/api/layout').json()['actionmaps_active'])
     def test_unsupported_rebind_does_not_override(self):
         self.xml('<ActionMaps><actionmap name="seat_general"><action name="v_set_mining_mode"><rebind input="kb1_HMD_Yaw"/></action></actionmap></ActionMaps>')
-        self.assertEqual(self.client.get('/api/layout').json()['pages'][0]['buttons'][0]['keys'],'')
+        self.assertEqual(self.mining_page(self.client.get('/api/layout').json())['buttons'][0]['keys'],'')
     def test_no_arbitrary_auto_profile(self):
         self.assertIsNone(m._resolve_actionmaps_path({'actionmaps_path':''}))
     def test_default_has_no_guessed_keys(self):
@@ -100,15 +106,15 @@ class DeckTests(unittest.TestCase):
     def test_xml_duplicate_keys_disabled(self):
         self.xml('<ActionMaps><actionmap name="seat_general"><action name="v_set_mining_mode"><rebind input="kb1_lalt+m"/></action><action name="v_set_scan_mode"><rebind input="kb1_lalt+m"/></action></actionmap></ActionMaps>')
         d=self.client.get('/api/layout').json()
-        for b in d['pages'][0]['buttons'][:2]:
+        for b in self.mining_page(d)['buttons'][:2]:
             self.assertTrue(b['unbound']);self.assertIn('중복',b['disabled_reason'])
     def test_secondary_xml_binding_collision_also_blocks(self):
         self.xml('<ActionMaps><actionmap name="seat_general"><action name="v_set_mining_mode"><rebind input="kb1_lalt+m"/></action><action name="v_set_scan_mode"><rebind input="kb1_lalt+v"/><rebind input="kb1_lalt+m"/></action></actionmap></ActionMaps>')
-        b=self.client.get('/api/layout').json()['pages'][0]['buttons'][0]
+        b=self.mining_page(self.client.get('/api/layout').json())['buttons'][0]
         self.assertTrue(b['unbound']);self.assertIn('중복',b['disabled_reason'])
     def test_bare_movement_key_disabled(self):
         self.xml('<ActionMaps><actionmap name="seat_general"><action name="v_set_mining_mode"><rebind input="kb1_w"/></action></actionmap></ActionMaps>')
-        b=self.client.get('/api/layout').json()['pages'][0]['buttons'][0]
+        b=self.mining_page(self.client.get('/api/layout').json())['buttons'][0]
         self.assertTrue(b['unbound']);self.assertIn('이동',b['disabled_reason'])
     def test_no_quantum_or_contextual_inventory_guess(self):
         d=self.client.get('/api/layout').json()
@@ -127,7 +133,7 @@ class DeckTests(unittest.TestCase):
         self.assertEqual(path.read_text(),old)
     def test_xml_removed_revokes_input(self):
         self.xml('<ActionMaps><actionmap name="seat_general"><action name="v_set_mining_mode"><rebind input="kb1_lalt+m"/></action></actionmap></ActionMaps>')
-        self.assertFalse(self.client.get('/api/layout').json()['pages'][0]['buttons'][0]['unbound'])
+        self.assertFalse(self.mining_page(self.client.get('/api/layout').json())['buttons'][0]['unbound'])
         self.cfg['actionmaps_path']=''
         with patch.object(m,'_game_focused',return_value=True),patch.object(m,'_send_input') as send:
             self.assertEqual(self.client.post('/api/input',headers=self.headers,json={'type':'press','key':'lalt+m'}).status_code,400)

@@ -108,6 +108,92 @@ def load_data(name):
         return json.load(f)
 
 
+# 정제 방식 (SCMINER 4.10.3 시뮬레이터 수치: 32 SCU 기준 시간·수수료).
+# yield_pct는 원광석 대비 정제 산출 비율, fee_per_batch는 32 SCU 기준 수수료.
+REFINING_METHODS = [
+    {"name": "Dinyx Solventation", "name_ko": "디닉스 용매법", "speed": "Very Slow",
+     "yield_pct": 45.0, "time_h_per_32": 19.2, "fee_per_batch": 2560},
+    {"name": "Ferron Exchange", "name_ko": "페론 교환법", "speed": "Slow",
+     "yield_pct": 45.0, "time_h_per_32": 9.6, "fee_per_batch": 3200},
+    {"name": "Pyrometric Chromalysis", "name_ko": "고온 크로마톨리시스", "speed": "Slow",
+     "yield_pct": 45.0, "time_h_per_32": 9.6, "fee_per_batch": 3584},
+    {"name": "Electrostarolysis", "name_ko": "전해분리법", "speed": "Moderate",
+     "yield_pct": 38.25, "time_h_per_32": 5.33, "fee_per_batch": 3072},
+    {"name": "Thermonatic Deposition", "name_ko": "열증착법", "speed": "Slow",
+     "yield_pct": 38.25, "time_h_per_32": 9.6, "fee_per_batch": 2816},
+    {"name": "Gaskin Process", "name_ko": "가스킨 공정", "speed": "Fast",
+     "yield_pct": 38.25, "time_h_per_32": 2.67, "fee_per_batch": 3328},
+    {"name": "Cormack Method", "name_ko": "코맥법", "speed": "Fast",
+     "yield_pct": 31.5, "time_h_per_32": 2.67, "fee_per_batch": 2944},
+    {"name": "Kazen Winnowing", "name_ko": "카젠 선별법", "speed": "Moderate",
+     "yield_pct": 31.5, "time_h_per_32": 5.33, "fee_per_batch": 2816},
+    {"name": "XCR Reaction", "name_ko": "XCR 반응", "speed": "Very Fast",
+     "yield_pct": 31.5, "time_h_per_32": 0.8, "fee_per_batch": 3840},
+]
+
+_MINING_INFO_CACHE = {"data": None}
+
+
+def mining_info_data():
+    """채광 위치/확률 + 광물 가격/RS를 합친 조회 데이터. (캐시)"""
+    if _MINING_INFO_CACHE["data"] is not None:
+        return _MINING_INFO_CACHE["data"]
+    try:
+        loc_data = load_data("mining_locations.json")
+    except Exception:
+        loc_data = {"version": "", "locations": [], "materials": []}
+    try:
+        minerals = load_data("minerals.json").get("minerals", {})
+    except Exception:
+        minerals = {}
+    try:
+        sigs = load_data("signatures.json")
+    except Exception:
+        sigs = {}
+    rs_map = {}
+    for kind in ("ship_ores", "roc_gems", "hand_gems"):
+        for name, val in (sigs.get(kind) or {}).items():
+            if isinstance(val, int):
+                rs_map.setdefault(name, val)
+    # location별 항목을 광물 중심으로 펼친다.
+    by_mineral = {}
+    for loc in loc_data.get("locations") or []:
+        for method, arr in (loc.get("methods") or {}).items():
+            for e in arr or []:
+                name = e.get("name")
+                if not name:
+                    continue
+                try:
+                    chance = float(e.get("chance") or 0)
+                except (TypeError, ValueError):
+                    continue
+                by_mineral.setdefault(name, []).append({
+                    "location": loc.get("name", ""), "system": loc.get("system", ""),
+                    "method": method, "chance": chance})
+    rows = []
+    names = set(minerals) | set(by_mineral) | set(loc_data.get("materials") or [])
+    for name in names:
+        info = minerals.get(name) or {}
+        price = info.get("value_auec_scu")
+        spots = by_mineral.get(name) or []
+        best = max(spots, key=lambda s: s["chance"]) if spots else None
+        rows.append({
+            "name": name, "rarity": info.get("rarity", ""), "rs": rs_map.get(name),
+            "resistance": info.get("resistance"), "instability": info.get("instability"),
+            "price": price, "price_source": info.get("value_source", ""),
+            "best_location": best["location"] if best else "",
+            "best_system": best["system"] if best else "",
+            "best_method": best["method"] if best else "",
+            "best_chance": best["chance"] if best else 0,
+            "locations": sorted(spots, key=lambda s: -s["chance"]),
+        })
+    rows.sort(key=lambda r: (-(r["price"] or 0), r["name"]))
+    payload = {"version": loc_data.get("version", ""), "minerals": rows,
+               "refining_methods": [dict(m) for m in REFINING_METHODS]}
+    _MINING_INFO_CACHE["data"] = payload
+    return payload
+
+
 # ---------------------------------------------------------------- 시그니처 매칭
 
 def match_signature(rs, table, tolerance=0):
@@ -1304,6 +1390,11 @@ def _resolved_deck_layout(cfg, overrides=None):
                 raise ValueError("v4 이상 레이아웃 필요")
     except Exception:
         return {"pages": [], "common_buttons": [], "error": "덱 파일을 확인하세요"}
+    # 채광 정보 탭은 기존 사용자 덱 파일에도 추가한다 (파일은 수정하지 않음).
+    if not any(p.get("id") == "mining-info" for p in layout.get("pages", [])):
+        layout["pages"].insert(0, {
+            "id": "mining-info", "name": "채광 정보",
+            "description": "위치·확률·판매가·정제 효율 조회 (입력 없음)", "buttons": []})
     # Lift distribution controls even in existing customized v4 layouts.
     if "power_buttons" not in layout:
         layout["power_buttons"] = []
@@ -1579,6 +1670,13 @@ def create_app(state, cfg):
     @app.get("/api/layout")
     def deck_layout():
         return _resolved_deck_layout(cfg)
+
+    @app.get("/api/mining-info")
+    def mining_info(request: Request):
+        deny=_check_pair(request)
+        if deny is not None:
+            return deny
+        return mining_info_data()
 
     @app.get("/api/key-settings")
     def key_settings(request: Request):

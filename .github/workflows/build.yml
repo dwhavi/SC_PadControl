@@ -27,6 +27,7 @@ jobs:
             --collect-all rapidocr_onnxruntime --collect-all onnxruntime `
             --collect-all customtkinter `
             --add-data "signatures.json;." --add-data "minerals.json;." `
+            --add-data "mining_locations.json;." `
             --add-data "equipment.json;." --add-data "config.json;." `
             --add-data "control_deck.html;." --add-data "deck_layout.json;." sc_pad_control.py
 
