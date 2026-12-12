@@ -53,8 +53,9 @@ class DeckTests(unittest.TestCase):
             self.assertEqual(self.client.post('/api/input',headers=self.headers,json={'type':'up','key':'u'}).status_code,200)
     def test_layout_defaults_no_paths(self):
         d=self.client.get('/api/layout').json()
-        self.assertEqual(len(d['pages']),5)
+        self.assertEqual(len(d['pages']),6)
         self.assertEqual(d['pages'][0]['id'],'mining-info')
+        self.assertEqual(d['pages'][1]['id'],'refine-info')
         self.assertEqual(d['pages'][0]['buttons'],[])
         self.assertNotIn('actionmaps_path',d)
         self.assertFalse(d['actionmaps_active'])

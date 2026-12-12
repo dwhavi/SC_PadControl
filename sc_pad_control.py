@@ -150,6 +150,11 @@ def mining_info_data():
         sigs = load_data("signatures.json")
     except Exception:
         sigs = {}
+    try:
+        sell_data = load_data("sell_prices.json")
+    except Exception:
+        sell_data = {}
+    sell_map = sell_data.get("sell") or {}
     rs_map = {}
     for kind in ("ship_ores", "roc_gems", "hand_gems"):
         for name, val in (sigs.get(kind) or {}).items():
@@ -181,6 +186,7 @@ def mining_info_data():
             "name": name, "rarity": info.get("rarity", ""), "rs": rs_map.get(name),
             "resistance": info.get("resistance"), "instability": info.get("instability"),
             "price": price, "price_source": info.get("value_source", ""),
+            "sell_spots": sell_map.get(name) or [],
             "best_location": best["location"] if best else "",
             "best_system": best["system"] if best else "",
             "best_method": best["method"] if best else "",
@@ -188,7 +194,11 @@ def mining_info_data():
             "locations": sorted(spots, key=lambda s: -s["chance"]),
         })
     rows.sort(key=lambda r: (-(r["price"] or 0), r["name"]))
+    systems = sorted({loc.get("system", "") for loc in (loc_data.get("locations") or []) if loc.get("system")})
     payload = {"version": loc_data.get("version", ""), "minerals": rows,
+               "systems": systems, "methods": ["Ship", "ROC", "Hand"],
+               "sell_collected_at": sell_data.get("collected_at", ""),
+               "sell_source": sell_data.get("source", ""),
                "refining_methods": [dict(m) for m in REFINING_METHODS]}
     _MINING_INFO_CACHE["data"] = payload
     return payload
@@ -1394,7 +1404,12 @@ def _resolved_deck_layout(cfg, overrides=None):
     if not any(p.get("id") == "mining-info" for p in layout.get("pages", [])):
         layout["pages"].insert(0, {
             "id": "mining-info", "name": "채광 정보",
-            "description": "위치·확률·판매가·정제 효율 조회 (입력 없음)", "buttons": []})
+            "description": "위치·확률 조회 (입력 없음)", "buttons": []})
+    if not any(p.get("id") == "refine-info" for p in layout.get("pages", [])):
+        idx = next((i for i, p in enumerate(layout["pages"]) if p.get("id") == "mining-info"), 0)
+        layout["pages"].insert(idx + 1, {
+            "id": "refine-info", "name": "정제·판매",
+            "description": "정제 효율·판매처 (입력 없음)", "buttons": []})
     # Lift distribution controls even in existing customized v4 layouts.
     if "power_buttons" not in layout:
         layout["power_buttons"] = []

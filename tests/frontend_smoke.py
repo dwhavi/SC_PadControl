@@ -36,9 +36,10 @@ with tempfile.TemporaryDirectory() as tmp, sync_playwright() as p:
   return orig_route(r)
  page.route('http://deck.test/**',route2)
  page.goto('http://deck.test/');page.wait_for_selector('#grid button')
- assert page.locator('#tabs button').count()==5
+ assert page.locator('#tabs button').count()==6
  assert page.locator('#tabs button').nth(0).text_content()=='채광 정보'
- assert page.locator('#tabs button').nth(1).text_content()=='채굴'
+ assert page.locator('#tabs button').nth(1).text_content()=='정제·판매'
+ assert page.locator('#tabs button').nth(2).text_content()=='채굴'
  assert page.locator('#common button').count()==4
  assert page.locator('#powerControls button').count()==7
  # 채광 페이지는 채광 전용: 상단 컨트롤 영역(전력 배분·공통 버튼·오버레이 도구)이 숨겨진다.
@@ -47,10 +48,10 @@ with tempfile.TemporaryDirectory() as tmp, sync_playwright() as p:
  assert not page.locator('#common').is_visible()
  assert not page.locator('#utilityRow').is_visible()
  assert page.locator('#miningBar').is_visible()
- for i in range(1,5):
+ for i in range(2,6):
   page.locator('#tabs button').nth(i).click()
   assert page.locator('#powerControls button').count()==7
-  if i==1:
+  if i==2:
    assert page.locator('body').evaluate("e=>e.classList.contains('mining-only')")
    assert not page.locator('#powerTop').is_visible()
   else:
@@ -68,22 +69,28 @@ with tempfile.TemporaryDirectory() as tmp, sync_playwright() as p:
  assert page.locator('#miningInfoPanel').is_visible()
  page.wait_for_selector('.mining-card')
  assert page.locator('.mining-card').count()>0
- assert page.locator('.mining-card').first.locator('.refine-toggle').count()==1
- page.locator('#miningSearch').fill('Quantainium');page.wait_for_timeout(150)
- assert page.locator('.mining-card').count()==1
- assert 'Quantainium' in page.locator('.mining-card').first.text_content()
- page.locator('.refine-toggle').first.click();page.wait_for_timeout(100)
- assert page.evaluate("document.querySelector('.refine-table') && !document.querySelector('.refine-table').closest('[hidden]')")
+ assert page.locator('#miningMineralChecks input[type="checkbox"]').count()>0
+ assert '확률 합산' in page.locator('.mining-card').first.text_content()
+ page.evaluate("document.querySelectorAll('#miningMineralChecks input').forEach(e=>{e.checked=(e.value==='Quantainium'||e.value==='Savrilium');e.dispatchEvent(new Event('change',{bubbles:true}))})")
+ page.wait_for_timeout(200)
+ assert page.locator('.mining-card').count()>0
+ assert 'Savrilium' in page.locator('.mining-card').first.text_content()
+ assert 'Quantainium' in page.locator('#miningInfoList').text_content()
+ page.locator('#tabs button').nth(1).click();page.wait_for_timeout(300)
+ assert page.locator('#refinePanel').is_visible()
+ assert page.locator('.refine-table').count()>0
+ page.locator('#refineSearch').fill('Quantainium');page.wait_for_timeout(150)
+ assert 'Quantainium' in page.locator('#refineInfoList').text_content()
  before=len(requests)
- page.locator('#tabs button').nth(1).click();page.wait_for_timeout(100)
+ page.locator('#tabs button').nth(2).click();page.wait_for_timeout(100)
  assert len(requests)==before, '채광 정보 탭에서는 게임 입력이 전송되지 않아야 한다'
  assert not page.locator('#miningInfoPanel').is_visible()
- page.locator('#tabs button').nth(3).click();page.wait_for_timeout(50)
+ page.locator('#tabs button').nth(4).click();page.wait_for_timeout(50)
  page.evaluate('window.scrollTo(0,400)')
  assert page.locator('#powerTop').evaluate("e=>getComputedStyle(e).position")=='sticky'
  assert page.locator('#powerControls button').first.is_visible()
  assert page.locator('[data-id="weapons-increase"]').bounding_box()['y']>=0
- page.locator('#tabs button').nth(1).click()
+ page.locator('#tabs button').nth(2).click()
  page.evaluate('window.scrollTo(0,0)')
  assert 'off' in page.locator('[data-bid="laser"]').get_attribute('class')
  page.locator('[data-bid="mining-mode"]').dispatch_event('pointerdown');page.wait_for_timeout(80)
