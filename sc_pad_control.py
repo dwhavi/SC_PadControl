@@ -133,6 +133,36 @@ REFINING_METHODS = [
 
 _MINING_INFO_CACHE = {"data": None}
 
+# 광물 위치의 모행성 (Stanton 위성 + Pyro V 위성). UEX planets/moons 교차 확인.
+LOCATION_PLANETS = {
+    "Aberdeen": "Hurston", "Arial": "Hurston", "Ita": "Hurston", "Magda": "Hurston",
+    "Cellin": "Crusader", "Daymar": "Crusader", "Yela": "Crusader",
+    "Calliope": "MicroTech", "Clio": "MicroTech", "Euterpe": "MicroTech",
+    "Lyria": "ArcCorp", "Wala": "ArcCorp",
+    "Adir": "Pyro V", "Fairo": "Pyro V", "Fuego": "Pyro V",
+    "Ignis": "Pyro V", "Vatra": "Pyro V", "Vuur": "Pyro V",
+}
+# 정확 일치로 찾지 못하면 이름 접두사로 근사한다(예: Pyro II (Monox) -> Pyro II).
+LOCATION_PLANET_PREFIX = [
+    ("Pyro II", "Pyro II"), ("Pyro III", "Pyro III"), ("Pyro V", "Pyro V"),
+    ("Pyro VI", "Terminus"), ("Pyro IV", "Pyro IV"), ("Pyro I", "Pyro I"),
+    ("Yela Asteroid Belt", "Crusader"), ("Hathor Caves", "Hurston"),
+    ("Lagrange", "영역별 라그랑주 포인트"), ("HUR-L", "Hurston"), ("ARC-L", "ArcCorp"),
+    ("MIC-L", "MicroTech"), ("CRU-L", "Crusader"),
+]
+
+
+def location_planet(location, system):
+    """위치 이름에서 모행성을 추정한다. 없으면 빈 문자열(항성계만 표시)."""
+    if location in LOCATION_PLANETS:
+        return LOCATION_PLANETS[location]
+    for prefix, planet in LOCATION_PLANET_PREFIX:
+        if location.startswith(prefix):
+            return planet
+    if location in ("Hurston", "microTech", "Pyro VI (Terminus)"):
+        return location if location != "microTech" else "MicroTech"
+    return ""
+
 
 def mining_info_data():
     """채광 위치/확률 + 광물 가격/RS를 합친 조회 데이터. (캐시)"""
@@ -174,6 +204,7 @@ def mining_info_data():
                     continue
                 by_mineral.setdefault(name, []).append({
                     "location": loc.get("name", ""), "system": loc.get("system", ""),
+                    "planet": location_planet(loc.get("name", ""), loc.get("system", "")),
                     "method": method, "chance": chance})
     rows = []
     names = set(minerals) | set(by_mineral) | set(loc_data.get("materials") or [])
@@ -189,6 +220,7 @@ def mining_info_data():
             "sell_spots": sell_map.get(name) or [],
             "best_location": best["location"] if best else "",
             "best_system": best["system"] if best else "",
+            "best_planet": best.get("planet", "") if best else "",
             "best_method": best["method"] if best else "",
             "best_chance": best["chance"] if best else 0,
             "locations": sorted(spots, key=lambda s: -s["chance"]),
