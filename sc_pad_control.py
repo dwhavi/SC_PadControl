@@ -1,4 +1,4 @@
-"""SC 패드 컨트롤 (SC_PadControl) - 단일 파일 버전.
+"""SC 도우미 (SC_PadControl) - 단일 파일 버전.
 
 Star Citizen 광물 스캔 결과를 화면 위에 표시하는 로컬 오버레이.
 화면 캡처 + OCR만 사용. 게임 정책 및 안티치트 호환성은 보장하지 않습니다.
@@ -44,6 +44,8 @@ DEFAULTS = {
     "overlay_x": 1150,
     "overlay_y": 320,
     "overlay_width": 380,
+    "overlay_bottom_margin": 110,
+    "overlay_customized": False,
     "overlay_opacity": 0.88,
     "verdict_thresholds": {
         "beta": True,
@@ -75,6 +77,21 @@ def load_config():
         except Exception as e:
             print(f"[config] config 읽기 실패, 기본값 사용: {e}")
     return cfg
+
+
+def overlay_default_geometry(cfg, screen_w, screen_h, overlay_h=180):
+    """화면 중앙 하단 기본 위치(x=중심 기준, y=상단)를 반환한다.
+
+    overlay_customized=True(사용자가 F9로 위치를 저장한 경우)에는 저장된
+    overlay_x/overlay_y를 그대로 유지한다. 반환값은 (x, y) 튜플.
+    """
+    if cfg.get("overlay_customized"):
+        return int(cfg.get("overlay_x", 40)), int(cfg.get("overlay_y", 320))
+    w = int(cfg.get("overlay_width", 380))
+    margin = int(cfg.get("overlay_bottom_margin", 110))
+    cx = max(w // 2, int(screen_w) // 2)
+    y = max(0, int(screen_h) - margin - int(overlay_h))
+    return cx, y
 
 
 def save_config(cfg):
@@ -1490,7 +1507,7 @@ def create_app(state, cfg):
         instability: float | None = None
         mass: float | None = None
 
-    app = FastAPI(title="SC_PadControl — Tablet Control Deck", docs_url=None, redoc_url=None)
+    app = FastAPI(title="SC 도우미 (SC_PadControl) — Tablet Control Deck", docs_url=None, redoc_url=None)
     pair_fails = {}
     pair_block = {}
 
@@ -1986,6 +2003,16 @@ class OverlayWindow:
                 + int(self.cfg.get("overlay_width", 380)) // 2
             self.cfg["overlay_anchor_v2"] = True
             save_config(self.cfg)
+        if not self.cfg.get("overlay_customized"):
+            # 기본 위치: 화면 중앙 하단. 해상도가 바뀔 때마다 다시 계산한다.
+            try:
+                self.win.update_idletasks()
+                sw = self.win.winfo_screenwidth()
+                sh = self.win.winfo_screenheight()
+            except Exception:
+                sw, sh = 1920, 1080
+            self.cfg["overlay_x"], self.cfg["overlay_y"] = \
+                overlay_default_geometry(self.cfg, sw, sh)
         self.apply_geometry()
         self.apply_opacity()
         try:
@@ -2006,14 +2033,31 @@ class OverlayWindow:
         self.win.update_idletasks()
         h = max(self.win.winfo_reqheight(), 1)
         w = int(self.cfg.get("overlay_width", 380))
-        self.win.geometry(f"{w}x{h}+{self.win.winfo_x()}+{self.win.winfo_y()}")
+        x0, y0 = self.win.winfo_x(), self.win.winfo_y()
+        # 기본(중앙 하단) 위치에서는 내용 높이가 바뀌어도 하단이 고정되도록 y를 다시 잡는다.
+        if not self.cfg.get("overlay_customized"):
+            try:
+                sh = self.win.winfo_screenheight()
+            except Exception:
+                sh = y0 + h
+            margin = int(self.cfg.get("overlay_bottom_margin", 110))
+            y0 = max(0, sh - margin - h)
+        self.win.geometry(f"{w}x{h}+{x0}+{y0}")
 
     def apply_geometry(self):
         # overlay_x 는 상자의 가로 중심. 내용이 바뀌어도 중심이 유지된다.
         w = int(self.cfg.get("overlay_width", 380))
         cx = int(self.cfg.get("overlay_x", 40))
         y = int(self.cfg.get("overlay_y", 320))
-        self.win.geometry(f"{w}x10+{cx - w // 2}+{y}")
+        # 화면 밖으로 나가지 않게 클램프 (해상도 변경 시에도 하단 중앙 유지)
+        try:
+            sw = self.win.winfo_screenwidth()
+            sh = self.win.winfo_screenheight()
+        except Exception:
+            sw, sh = cx + w // 2, y + 10
+        x0 = min(max(cx - w // 2, 0), max(0, sw - w))
+        y0 = min(max(y, 0), max(0, sh - 10))
+        self.win.geometry(f"{w}x10+{x0}+{y0}")
 
     def apply_opacity(self):
         try:
@@ -2039,8 +2083,28 @@ class OverlayWindow:
             w = int(self.cfg.get("overlay_width", 380))
             self.cfg["overlay_x"] = self.win.winfo_x() + w // 2
             self.cfg["overlay_y"] = self.win.winfo_y()
+            self.cfg["overlay_customized"] = True
             save_config(self.cfg)
             _win32_set_clickthrough(self.win, True)
+            self._last_render = None
+
+    def reset_to_bottom_center(self):
+        """저장된 사용자 위치를 지우고 화면 중앙 하단 기본 위치로 복귀한다."""
+        self.cfg["overlay_customized"] = False
+        try:
+            self.win.update_idletasks()
+            sw = self.win.winfo_screenwidth()
+            sh = self.win.winfo_screenheight()
+            h = max(self.win.winfo_reqheight(), 1)
+        except Exception:
+            sw, sh, h = 1920, 1080, 180
+        self.cfg["overlay_x"], self.cfg["overlay_y"] = \
+            overlay_default_geometry(self.cfg, sw, sh, h)
+        save_config(self.cfg)
+        if self.adjusting:
+            self.set_adjust(False)
+        else:
+            self.apply_geometry()
             self._last_render = None
 
     def _press(self, e):
@@ -2266,7 +2330,7 @@ class ControlApp:
         self.hotkey_q = queue.Queue()
         ctk.set_appearance_mode("dark")
         self.root = ctk.CTk()
-        self.root.title("SC_PadControl")
+        self.root.title("SC 도우미")
         self.root.geometry("360x640+60+60")
         self.root.resizable(False, False)
         self.root.configure(fg_color="#0a0f16")
@@ -2310,7 +2374,7 @@ class ControlApp:
         header.pack(fill="x", padx=16, pady=(14, 2))
         if self._icon_img:
             ctk.CTkLabel(header, text="", image=self._icon_img).pack(side="left")
-        ctk.CTkLabel(header, text="  SC 패드 컨트롤",
+        ctk.CTkLabel(header, text="  SC 도우미",
                      font=self.F_TITLE, text_color="#eef4fa").pack(side="left")
         self.pill = ctk.CTkLabel(header, text="  스캔 중  ", font=self.F_SM,
                                  fg_color="#0d2833", text_color=_ACCENT,
@@ -2342,11 +2406,26 @@ class ControlApp:
         self._connection_refresh_at = 0
         self._refresh_connection_address()
 
+        # 채광 / 컨트롤 탭: 카드들을 용도별로 나눠 보여준다. 연결 카드는 공통이라 탭 위에 고정.
+        tabbar = ctk.CTkFrame(self.root, fg_color="transparent")
+        tabbar.pack(fill="x", padx=14, pady=(8, 0))
+        self.tab_mining_btn = ctk.CTkButton(
+            tabbar, text="채광", width=150, height=30, font=self.F_H,
+            command=lambda: self._show_tab("mining"),
+            fg_color="#14202c", hover_color="#1a2c3c", text_color="#dfe9f2")
+        self.tab_mining_btn.pack(side="left", fill="x", expand=True, padx=(0, 4))
+        self.tab_control_btn = ctk.CTkButton(
+            tabbar, text="컨트롤", width=150, height=30, font=self.F_H,
+            command=lambda: self._show_tab("control"),
+            fg_color="#14202c", hover_color="#1a2c3c", text_color="#dfe9f2")
+        self.tab_control_btn.pack(side="left", fill="x", expand=True, padx=(4, 0))
         self.content = ctk.CTkScrollableFrame(self.root, fg_color="transparent",
                                               scrollbar_button_color="#253746")
         self.content.pack(fill="both", expand=True, padx=0, pady=0)
-        # ---- 스캔 카드
+        # ---- 채광 카드 (스캔 / 오버레이 / RS 영역)
+        self._mining_cards = []
         card, head = self._card("스캔")
+        self._mining_cards.append(card)
         self.scan_sw = ctk.CTkSwitch(
             head, text="", width=42, command=self._scan_switch,
             progress_color=_ACCENT)
@@ -2359,6 +2438,7 @@ class ControlApp:
 
         # ---- 오버레이 카드
         card, head = self._card("오버레이")
+        self._mining_cards.append(card)
         self.ov_sw = ctk.CTkSwitch(head, text="", width=42,
                                    command=self._ov_switch,
                                    progress_color=_ACCENT)
@@ -2380,10 +2460,15 @@ class ControlApp:
         ctk.CTkButton(card, text="위치 조정 (Ctrl+Alt+F9)", command=self.toggle_adjust,
                       fg_color="#14202c", hover_color="#1a2c3c",
                       text_color="#dfe9f2", height=30).pack(
+            fill="x", padx=14, pady=(0, 4))
+        ctk.CTkButton(card, text="중앙 하단 위치로 복귀", command=self.reset_overlay_position,
+                      fg_color="#14202c", hover_color="#1a2c3c",
+                      text_color="#dfe9f2", height=30).pack(
             fill="x", padx=14, pady=(0, 12))
 
-        # ---- 설정 카드
-        card, head = self._card("설정")
+        # ---- 설정 카드 (채광용: 화면 영역·RS 읽기 방식)
+        card, head = self._card("채광 설정")
+        self._mining_cards.append(card)
         ctk.CTkButton(card, text="화면 영역 지정 (Ctrl+Alt+F10)",
                       command=self.start_calibrate,
                       fg_color=_ACCENT, hover_color=_ACCENT_HOV,
@@ -2406,6 +2491,10 @@ class ControlApp:
         self.rs_mode_seg.set("고정 영역" if self.cfg.get("rs_search") == "fixed"
                              else "넓게 찾기")
         self.rs_mode_seg.pack(fill="x", padx=14, pady=(2, 10))
+        # ---- 컨트롤 카드 (태블릿 덱·키바인드 XML): 기본은 숨김, 컨트롤 탭에서만 표시
+        self._control_cards = []
+        card, head = self._card("컨트롤 설정")
+        self._control_cards.append(card)
         ctk.CTkLabel(card, text="태블릿 덱", font=self.F_SM,
                      text_color="#7e93a6").pack(anchor="w", padx=14)
         ctk.CTkButton(card, text="태블릿 덱 열기", command=self.open_web,
@@ -2426,7 +2515,10 @@ class ControlApp:
         self.am_status = ctk.CTkLabel(card, text=_am_txt, font=self.F_SM,
                                      text_color="#5a6b7a")
         self.am_status.pack(anchor="w", padx=14, pady=(0, 2))
-
+        self._active_tab = "mining"
+        for _c in self._control_cards:
+            _c.pack_forget()
+        self._style_tabs()
         # ---- 오류 배너
         self.err_banner = ctk.CTkLabel(self.root, text="", font=self.F_SM,
                                        fg_color="#2c1719", text_color="#f28b82",
@@ -2439,6 +2531,29 @@ class ControlApp:
         ctk.CTkButton(self.root, text="종료", command=self.quit, width=90,
                       fg_color="transparent", hover_color="#2c1719",
                       text_color="#f28b82", height=28).pack(pady=(6, 10))
+
+    def _style_tabs(self):
+        on = dict(fg_color=_ACCENT, hover_color=_ACCENT_HOV, text_color=_ON_ACCENT)
+        off = dict(fg_color="#14202c", hover_color="#1a2c3c", text_color="#dfe9f2")
+        self.tab_mining_btn.configure(**(on if self._active_tab == "mining" else off))
+        self.tab_control_btn.configure(**(on if self._active_tab == "control" else off))
+
+    def _show_tab(self, name):
+        if name == self._active_tab:
+            return
+        self._active_tab = name
+        show_mining = name == "mining"
+        for card in self._mining_cards:
+            if show_mining:
+                card.pack(padx=14, pady=(10, 0), fill="x")
+            else:
+                card.pack_forget()
+        for card in self._control_cards:
+            if not show_mining:
+                card.pack(padx=14, pady=(10, 0), fill="x")
+            else:
+                card.pack_forget()
+        self._style_tabs()
 
     def _refresh_connection_address(self):
         now = time.monotonic()
@@ -2487,6 +2602,9 @@ class ControlApp:
 
     def toggle_adjust(self):
         self.overlay.set_adjust(not self.overlay.adjusting)
+
+    def reset_overlay_position(self):
+        self.overlay.reset_to_bottom_center()
 
     def toggle_regions(self):
         if self.region_overlay is not None:
@@ -2825,7 +2943,7 @@ def main():
         print("[안내] 캡처 영역 미설정: 제어 창의 '화면 영역 지정'(Ctrl+Alt+F10) 또는 "
               f"제어 창의 '화면 영역 지정'(Ctrl+Alt+F10)으로 지정하세요.")
     print("=" * 56)
-    print(" SC 패드 컨트롤 시작")
+    print(" SC 도우미 시작")
     print(f"  이 PC에서:        http://localhost:{port}")
     print(f"  태블릿/같은Wi-Fi: http://{lan_ip()}:{port}")
     print(f"  페어링 코드:      {cfg.get('pairing_code')}")

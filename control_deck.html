@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
-<title>SC 컨트롤 덱</title>
+<title>SC 도우미</title>
 <style>
   :root { --bg:#070b12; --panel:#0e1620; --line:#1c2836; --fg:#eef4fa;
           --dim:#7e93a6; --accent:#46c8e6; --accent-2:#7fdcf2; --accent-dim:#164b5e;
@@ -286,6 +286,11 @@
     .settings-note { margin-top:8px; margin-bottom:8px; }
   }
 
+  /* 채광 전용 페이지: 상단 컨트롤 영역(전력 배분·공통 버튼·오버레이 도구)을 숨김.
+     스캔 중단 바(#miningBar)는 채광 페이지이거나 스캔 실행 중일 때만 보이고, 그 동작은 그대로 유지한다. */
+  body.mining-only #powerTop,
+  body.mining-only #common,
+  body.mining-only #utilityRow { display:none; }
   /* Flight deck: all controls share the available viewport, no cropped wheel. */
   body.ship-fit { height:100vh; height:100dvh; min-height:0; padding:0;
     display:grid; grid-template-columns:minmax(0,1fr);
@@ -357,7 +362,7 @@
 </head>
 <body>
 <header>
-  <h1>SC 컨트롤 덱</h1>
+  <h1>SC 도우미</h1>
   <span id="focusBadge"></span><button id="settingsOpen" type="button">키 설정</button>
 </header>
 <section id="powerTop" aria-label="전력 배분 공통 조작">
@@ -496,6 +501,7 @@ function render() {
   const originalPage = pages[S.page] || {buttons:[]};
   const page = originalPage.id==='ship' ? {...originalPage,buttons:originalPage.buttons.filter(b=>!['scm','nav','dock','dock-camera','thirdperson','freelook'].includes(b.id))} : originalPage;
   document.body.classList.toggle('ship-fit',page.id==='ship');
+  document.body.classList.toggle('mining-only',page.id==='mining');
   if(page.id==='ship')window.scrollTo(0,0);
   document.getElementById('policyNote').textContent=page.id==='ship'
     ? '입력 전용 · 게임 상태 아님 · 자동 시퀀스 사용 주의'

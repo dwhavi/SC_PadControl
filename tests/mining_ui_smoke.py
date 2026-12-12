@@ -4,7 +4,7 @@ from pathlib import Path
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 import sc_pad_control as m
 from playwright.sync_api import sync_playwright
-D=Path(__file__).resolve().parents[1];O=Path('/downloads/mining-fixed-preview');O.mkdir(exist_ok=True)
+D=Path(__file__).resolve().parents[1]; O=Path('/tmp/mining-fixed-preview');O.mkdir(exist_ok=True)
 layout=m._resolved_deck_layout({},overrides={})
 for i,b in enumerate(m._deck_buttons(layout)):
  if not b.get('sequence') and not b.get('blocked_reason'):b.update(keys='f'+str(i%12+1),unbound=False)

@@ -14,6 +14,8 @@
   "overlay_x": 1150,
   "overlay_y": 320,
   "overlay_width": 380,
+  "overlay_bottom_margin": 110,
+  "overlay_customized": false,
   "overlay_opacity": 0.88,
   "verdict_thresholds": {
     "beta": true,

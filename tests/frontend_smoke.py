@@ -31,16 +31,32 @@ with tempfile.TemporaryDirectory() as tmp, sync_playwright() as p:
  assert page.locator('#tabs button').count()==4
  assert page.locator('#common button').count()==4
  assert page.locator('#powerControls button').count()==7
+ # 채광 페이지는 채광 전용: 상단 컨트롤 영역(전력 배분·공통 버튼·오버레이 도구)이 숨겨진다.
+ assert page.locator('body').evaluate("e=>e.classList.contains('mining-only')")
+ assert not page.locator('#powerTop').is_visible()
+ assert not page.locator('#common').is_visible()
+ assert not page.locator('#utilityRow').is_visible()
+ assert page.locator('#miningBar').is_visible()
  for i in range(4):
   page.locator('#tabs button').nth(i).click()
   assert page.locator('#powerControls button').count()==7
-  page.locator('[data-id="weapons-increase"]').click();page.wait_for_timeout(50)
-  assert requests[-1][1]=={'type':'press','key':'f5','ms':0}
+  if i==0:
+   assert page.locator('body').evaluate("e=>e.classList.contains('mining-only')")
+   assert not page.locator('#powerTop').is_visible()
+  else:
+   assert not page.locator('body').evaluate("e=>e.classList.contains('mining-only')")
+   assert page.locator('#powerTop').is_visible()
+   assert page.locator('#common').is_visible()
+   assert page.locator('#utilityRow').is_visible()
+   page.locator('[data-id="weapons-increase"]').click();page.wait_for_timeout(50)
+   assert requests[-1][1]=={'type':'press','key':'f5','ms':0}
  requests.clear()
- page.locator('#tabs button').nth(0).click()
+ page.locator('#tabs button').nth(2).click();page.wait_for_timeout(50)
  page.evaluate('window.scrollTo(0,400)')
- assert abs(page.locator('#powerTop').bounding_box()['y'])<1
+ assert page.locator('#powerTop').evaluate("e=>getComputedStyle(e).position")=='sticky'
+ assert page.locator('#powerControls button').first.is_visible()
  assert page.locator('[data-id="weapons-increase"]').bounding_box()['y']>=0
+ page.locator('#tabs button').nth(0).click()
  page.evaluate('window.scrollTo(0,0)')
  assert 'off' in page.locator('[data-bid="laser"]').get_attribute('class')
  page.locator('[data-bid="mining-mode"]').dispatch_event('pointerdown');page.wait_for_timeout(80)
@@ -68,5 +84,5 @@ with tempfile.TemporaryDirectory() as tmp, sync_playwright() as p:
  auth[0]=200;page.locator('#pairGo').click();page.wait_for_timeout(80)
  assert not page.locator('#pairOverlay').evaluate("e=>e.classList.contains('show')")
  assert not errors,errors
- print('frontend checks: sticky power controls on all 4 pages, power tap uses XML key, missing power binds locked, common row, disabled missing binds, single tap, one hold release, bounded listeners, no-XML fail closed, pairing failure/success; JS errors: 0')
+ print('frontend checks: mining-only separation (power/common hidden on 채굴, shown on control pages, mining stop bar stays), power tap uses XML key, missing power binds locked, disabled missing binds, single tap, one hold release, bounded listeners, no-XML fail closed, pairing failure/success; JS errors: 0')
  b.close()
