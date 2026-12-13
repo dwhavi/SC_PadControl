@@ -436,13 +436,12 @@
   <div class="mining-info-controls">
     <input id="refineSearch" type="search" placeholder="광물 검색 (예: Quantainium)" aria-label="정제 판매 검색">
     <select id="refineSort" aria-label="정제 정렬 기준">
-      <option value="time">시간당 가치 높은 순</option>
+      <option value="time">정제 산출 시간당 SCU 높은 순</option>
       <option value="yield">수율 높은 순</option>
-      <option value="price">판매가 높은 순</option>
       <option value="fee">수수료 낮은 순</option>
     </select>
   </div>
-  <p class="mining-info-note">체크한 광물의 정제 방식 9종 수율·시간·수수료·시간당 가치와 판매처(상위 가격)만 보여줍니다. 시간당 가치는 판매가 × 수율 ÷ 시간 기준 참고 지표입니다. 가격은 변동될 수 있습니다.</p>
+  <p class="mining-info-note">정제 정보만 먼저 봅니다: 체크한 광물의 정제 방식 9종 수율·시간·수수료와 정제 산출량(32 SCU 기준)을 가격과 분리해 보여줍니다. 판매처와 가격은 아래 판매 정보에서 따로 확인하세요. 시간당 가치는 쓰지 않습니다 — 정제는 맡겨 두고 나중에 판매하는 플레이 방식과 맞지 않기 때문입니다. 정제 산출 시간당 SCU = 수율 × 32 ÷ 시간. 가격은 변동될 수 있습니다.</p>
   <div id="refineInfoList"><p class="mining-info-note">정제 정보를 불러오는 중입니다…</p></div>
 </section>
 <div id="miningBar"><span id="miningText">스캔 OFF</span><label>간격 <input id="miningInterval" type="number" min="1" max="30" step="1" value="5"> 초</label><button id="miningStop">스캔 중단</button></div>
@@ -1039,25 +1038,16 @@ const mainKeys=['',...Array.from({length:12},(_,i)=>'f'+(i+1)),...'0123456789',.
 let MINING_INFO = null, miningInfoBusy = false;
 const fmtInt = n => (n==null ? '—' : Number(n).toLocaleString('ko-KR'));
 const fmtPct = n => (n==null ? '—' : Number(n).toFixed(1) + '%');
-// 시간대비 산출량: 최고 확률 위치의 기대 정제 SCU(바위 1개=1 SCU 가정) ÷ 시간당 비율.
-// 정제 대기시간은 32 SCU 배치 기준이므로 32를 곱해 시간당 기대 SCU로 환산한다.
-function miningMetrics(m, meth) {
-  const chance = Number(m.best_chance || 0) / 100;
-  const y = meth ? Number(meth.yield_pct || 0) / 100 : 0;
-  const t = meth ? Number(meth.time_h_per_32 || 0) : 0;
-  const expectScu = chance * y;
-  const perHour = t > 0 ? expectScu * 32 / t : 0;
-  const expectValue = m.price ? chance * Number(m.price) : 0;
-  return { chance, expectScu, perHour, expectValue };
-}
-function bestRefineMethod(m, minerals) {
-  let best = null;
-  for (const meth of (MINING_INFO?.refining_methods || [])) {
-    const met = miningMetrics(m, meth);
-    const score = met.perHour * (m.price || 0);
-    if (!best || score > best.score) best = { meth, met, score };
-  }
-  return best;
+// 정제는 맡겨 두고 나중에 판매하는 플레이 방식이므로, 정제 효율은 판매가와 분리해 본다.
+// 시간당 가치(=판매가×수율÷시간)는 쓰지 않는다. 대신 32 SCU 배치 기준 정제 산출량과
+// 정제 산출 시간당 SCU(=수율×32÷시간)만 본다. 판매가·판매처는 별도 판매 정보에서 확인한다.
+function refiningOutput(meth) {
+  const y = Number(meth.yield_pct || 0) / 100;
+  const t = Number(meth.time_h_per_32 || 0);
+  return {
+    out32: y * 32,
+    perHourScu: t > 0 ? y * 32 / t : 0,
+  };
 }
 async function loadMiningInfo() {
   if (MINING_INFO || miningInfoBusy) return;
@@ -1160,12 +1150,6 @@ function drawMiningInfo() {
     list.appendChild(card);
   });
 }
-function refineMetricsFor(m, meth) {
-  const y = Number(meth.yield_pct || 0) / 100;
-  const t = Number(meth.time_h_per_32 || 0);
-  const price = Number(m.price || 0);
-  return {perHourValue: t > 0 ? price * y * 32 / t : 0, gross32: price * y * 32};
-}
 function drawRefineInfo() {
   const list = document.getElementById('refineInfoList');
   if (!list) return;
@@ -1186,29 +1170,33 @@ function drawRefineInfo() {
     const card = document.createElement('article'); card.className = 'mining-card';
     const h = document.createElement('h3'); h.textContent = m.name; card.appendChild(h);
     const sub = document.createElement('p'); sub.className = 'sub';
-    const topSell = (m.sell_spots || [])[0];
-    sub.textContent = [m.rarity, m.rs ? ('RS ' + m.rs) : '', m.price ? ('기준 판매가 ' + fmtInt(m.price) + ' aUEC/SCU') : '가격 정보 없음',
-      MINING_INFO.sell_collected_at ? ('판매처 수집 ' + MINING_INFO.sell_collected_at.slice(0, 10)) : ''].filter(Boolean).join(' · ');
+    sub.textContent = [m.rarity, m.rs ? ('RS ' + m.rs) : ''].filter(Boolean).join(' · ') || '정제 정보';
     card.appendChild(sub);
+    const sec = document.createElement('p'); sec.className = 'sub';
+    sec.textContent = '정제 정보 — 판매가와 분리해서 봅니다. 맡겨 둔 뒤 나중에 판매하므로 시간당 가치는 쓰지 않습니다.';
+    card.appendChild(sec);
     const tbl = document.createElement('table'); tbl.className = 'refine-table';
-    tbl.innerHTML = '<thead><tr><th>정제 방식</th><th>수율</th><th>시간(32SCU)</th><th>수수료</th><th>시간당 가치</th></tr></thead>';
+    tbl.innerHTML = '<thead><tr><th>정제 방식</th><th>수율</th><th>시간(32SCU)</th><th>수수료</th><th>정제 산출량(32 SCU)</th><th>시간당 SCU</th></tr></thead>';
     const tbody = document.createElement('tbody');
-    const scored = (MINING_INFO.refining_methods || []).map(meth => ({meth, met: refineMetricsFor(m, meth)}));
+    const scored = (MINING_INFO.refining_methods || []).map(meth => ({meth, met: refiningOutput(meth)}));
     if (sortMode === 'yield') scored.sort((a, b) => b.meth.yield_pct - a.meth.yield_pct);
     else if (sortMode === 'fee') scored.sort((a, b) => a.meth.fee_per_batch - b.meth.fee_per_batch);
-    else if (sortMode === 'price') scored.sort((a, b) => b.met.gross32 - a.met.gross32);
-    else scored.sort((a, b) => b.met.perHourValue - a.met.perHourValue);
+    else scored.sort((a, b) => b.met.perHourScu - a.met.perHourScu);
     scored.forEach((row, idx) => {
       const tr = document.createElement('tr');
       const hrs = row.meth.time_h_per_32;
       const timeTxt = hrs >= 1 ? hrs.toFixed(1).replace(/\.0$/, '') + 'h' : Math.round(hrs * 60) + 'm';
       tr.innerHTML = '<td>' + esc(row.meth.name_ko) + '<br><span style="color:var(--dim)">' + esc(row.meth.name) + ' · ' + esc(row.meth.speed) + '</span></td>' +
         '<td>' + row.meth.yield_pct + '%</td><td>' + timeTxt + '</td><td>' + fmtInt(row.meth.fee_per_batch) + '</td>' +
-        '<td class="' + (idx === 0 ? 'best' : '') + '">' + fmtInt(Math.round(row.met.perHourValue)) + ' aUEC/h</td>';
+        '<td>' + row.met.out32.toFixed(1).replace(/\.0$/, '') + ' SCU</td>' +
+        '<td class="' + (idx === 0 ? 'best' : '') + '">' + row.met.perHourScu.toFixed(2) + ' SCU/h</td>';
       tbody.appendChild(tr);
     });
     tbl.appendChild(tbody);
     card.appendChild(tbl);
+    const sellTitle = document.createElement('p'); sellTitle.className = 'sub';
+    sellTitle.textContent = '판매 정보 — 정제와 분리해서, 나중에 팔 때 확인하세요. 기준 판매가 ' + (m.price ? fmtInt(m.price) + ' aUEC/SCU' : '정보 없음') + (MINING_INFO.sell_collected_at ? (' · 판매처 수집 ' + MINING_INFO.sell_collected_at.slice(0, 10)) : '');
+    card.appendChild(sellTitle);
     const sellBox = document.createElement('div'); sellBox.className = 'spots';
     const spots = (m.sell_spots || []).slice(0, 5);
     if (spots.length) {
