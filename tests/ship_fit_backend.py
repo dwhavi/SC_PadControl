@@ -10,7 +10,7 @@ class ShipFitTests(unittest.TestCase):
   ship=next(p for p in layout['pages'] if p['id']=='ship')
   self.assertEqual({b['id'] for b in ship['buttons']},set([ship['wheel']['center']]+ship['wheel']['segments']+ship['wheel']['footer']))
   self.assertEqual(len(ship['buttons']),9)
-  self.assertEqual(next(b for b in ship['buttons'] if b['id']=='landing-seq')['sequence'][0]['action'],'spaceship_docking.v_toggle_docking_request')
+  landing=next(b for b in ship['buttons'] if b['id']=='landing-seq');self.assertEqual(landing['action'],'spaceship_docking.v_toggle_docking_request');self.assertNotIn('sequence',landing)
  def test_old_custom_layout_filtered_without_rewriting_files(self):
   layout=json.loads(Path(m._data_path('deck_layout.json')).read_text());ship=next(p for p in layout['pages'] if p['id']=='ship')
   removed=['scm','nav','dock','dock-camera','thirdperson','freelook']

@@ -1060,8 +1060,6 @@ def _resolve_sequence(btn, bindings, owners, overrides):
     approved = {
         "launch-seq": ["spaceship_movement.v_atc_request", "spaceship_movement.v_strafe_up",
                        "spaceship_movement.v_toggle_landing_system"],
-        "landing-seq": ["spaceship_docking.v_toggle_docking_request",
-                        "spaceship_movement.v_toggle_landing_system"],
     }
     raw = btn.get("sequence") or []
     if (not isinstance(raw, list) or any(not isinstance(st, dict) for st in raw)
@@ -1319,11 +1317,19 @@ def _resolved_deck_layout(cfg, overrides=None):
     bindings, seen, path = _load_action_bindings(cfg)
     layout["actionmaps_active"] = bool(path)
     # Retire the standalone groups in old customized v4 layouts too. Preserve all
-    # stored layout/override files; LAUNCH/LANDING docking steps are unaffected.
+    # stored layout/override files. The old LANDING timed sequence is retired in
+    # memory and becomes the single hangar/docking request input below.
     for page in layout.get("pages", []):
         if page.get("id") == "ship":
             page["buttons"] = [b for b in page.get("buttons", [])
                                if b.get("id") not in {"scm", "nav", "dock", "dock-camera", "thirdperson", "freelook"}]
+            for b in page["buttons"]:
+                if b.get("id") == "landing-seq":
+                    b.pop("sequence", None)
+                    b.pop("sub", None)
+                    b["label"] = "격납고 요청"
+                    b["action"] = "spaceship_docking.v_toggle_docking_request"
+                    b["mode"] = "tap"
     # Duplicate XML keys can trigger several actions in the same game context.
     # Do not infer contexts or treat a new key as safe just because it parses.
     owners = _AM_CACHE.get("owners", {}) if path else {}
@@ -1604,6 +1610,8 @@ def create_app(state, cfg):
             setting_id = _setting_id(btn)
             if setting_id != btn.get("id"):
                 overrides.pop(btn["id"], None)
+            if body.lift_hold_ms is not None and not (btn.get("sequence") and btn.get("id") == "launch-seq"):
+                return JSONResponse({"msg": "상승 키 유지 시간은 LAUNCH 시퀀스에서만 지정할 수 있습니다"}, status_code=400)
             if btn.get("sequence"):
                 steps = btn.get("steps") or []
                 if not steps:

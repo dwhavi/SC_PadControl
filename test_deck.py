@@ -277,8 +277,10 @@ class DeckTests(unittest.TestCase):
         self.assertEqual(b['keys'], 'SEQ')
         self.assertEqual([s['key'] for s in b['steps']], ['lalt+n', 'space', 'k'])
         self.assertEqual(b['steps'][1]['hold_ms'], 1500)
-        landing = self._seq_button('landing-seq')
-        self.assertEqual([s['key'] for s in landing['steps']], ['lalt+d', 'k'])
+        landing = next(x for x in next(p for p in self.client.get('/api/layout').json()['pages'] if p['id'] == 'ship')['buttons'] if x['id'] == 'landing-seq')
+        self.assertNotIn('sequence', landing)
+        self.assertEqual(landing['action'], 'spaceship_docking.v_toggle_docking_request')
+        self.assertEqual(landing['keys'], 'lalt+d')
     def test_sequence_run_order_and_completion(self):
         self.xml(_SEQ_XML)
         calls = []

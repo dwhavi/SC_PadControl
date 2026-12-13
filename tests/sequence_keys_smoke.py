@@ -7,7 +7,7 @@ import sc_pad_control as m
 from fastapi.testclient import TestClient
 from playwright.sync_api import sync_playwright
 D=Path(__file__).resolve().parents[1]
-O=Path('/downloads/sequence-keys-preview');O.mkdir(exist_ok=True)
+O=Path('/tmp/previews/sequence-keys-preview');O.mkdir(parents=True,exist_ok=True)
 with tempfile.TemporaryDirectory() as tmp, patch.object(m,'EXE_DIR',tmp), sync_playwright() as p:
  cfg=dict(m.DEFAULTS,pairing_code='123456')
  client=TestClient(m.create_app(m.ScanState({}, {}, {}, {}),cfg))
@@ -53,11 +53,12 @@ with tempfile.TemporaryDirectory() as tmp, patch.object(m,'EXE_DIR',tmp), sync_p
  page.locator('#keyReset').click()
  page.wait_for_function("document.getElementById('keyMessage').textContent.includes('전체 단계')")
  assert 'launch-seq' not in m._read_key_overrides()
- # LANDING has no Space option. All step editors remain available without XML.
+ # 격납고 요청은 시퀀스가 아니라 단일 입력이다: 단계 편집기가 없고 일반 키 편집기가 보인다.
  page.locator('[data-setting-id="landing-seq"]').click()
- assert rows.count()==2 and rows.locator('select option[value="space"]').count()==0
- assert page.locator('#keySave').is_enabled()
+ assert 'sequence' not in next(bt for bt in m._deck_buttons(m._resolved_deck_layout(cfg)) if bt['id']=='landing-seq')
+ assert page.locator('#seqSteps').is_hidden()
+ assert page.locator('#keyMain').is_visible()
  assert page.evaluate('document.documentElement.scrollWidth<=innerWidth')
  assert not errors,errors
  browser.close()
-print('sequence key browser/API: edit without XML, modifiers, Space exception, save/reload, partial XML reset, full reset, phone editor and LANDING safe options passed')
+print('sequence key browser/API: edit without XML, modifiers, Space exception, save/reload, partial XML reset, full reset, phone editor and hangar-request single input passed')

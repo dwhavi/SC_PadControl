@@ -213,20 +213,11 @@
         },
         {
           "id": "landing-seq",
-          "label": "LANDING",
-          "sub": "SEQUENCE",
+          "label": "격납고 요청",
+          "action": "spaceship_docking.v_toggle_docking_request",
           "group": "출발 · 착륙",
-          "sequence": [
-            {
-              "action": "spaceship_docking.v_toggle_docking_request",
-              "label": "도킹 요청",
-              "delay_ms": 1500
-            },
-            {
-              "action": "spaceship_movement.v_toggle_landing_system",
-              "label": "랜딩기어"
-            }
-          ]
+          "mode": "tap",
+          "keys": ""
         },
         {
           "id": "wheel-power",

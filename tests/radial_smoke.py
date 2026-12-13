@@ -5,7 +5,7 @@ sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 import sc_pad_control as m
 from playwright.sync_api import sync_playwright
 D=Path(__file__).resolve().parents[1]
-O=Path('/downloads/radial-release');O.mkdir(exist_ok=True)
+O=Path('/tmp/previews/radial-release');O.mkdir(parents=True,exist_ok=True)
 with tempfile.TemporaryDirectory() as tmp, sync_playwright() as p:
  raw=json.loads((D/'deck_layout.json').read_text())
  actions={b.get('action') for b in m._deck_buttons(raw) if b.get('action') and not b.get('blocked_reason')}
@@ -47,7 +47,7 @@ with tempfile.TemporaryDirectory() as tmp, sync_playwright() as p:
  left=page.locator('.power-side').nth(0).bounding_box();right=page.locator('.power-side').nth(1).bounding_box()
  assert left['x']<right['x'] and abs(left['y']-right['y'])<2
  assert page.locator('.wb:not(.power-side)').count()==7
- assert page.locator('.wb.seq').count()==2
+ assert page.locator('.wb.seq').count()==1
  assert page.locator('#grid [data-id="gear"]').count()==0
  assert page.locator('#wheelPower').count()==0
  page.locator('.power-side').nth(0).dispatch_event('pointerdown');page.wait_for_timeout(300)
@@ -56,7 +56,6 @@ with tempfile.TemporaryDirectory() as tmp, sync_playwright() as p:
  page.locator('#wheelPanel').screenshot(path=str(O/'tablet-idle.png'))
  page.locator('[data-bid="launch-seq"]').dispatch_event('pointerdown')
  page.wait_for_timeout(500);assert page.locator('#seqBar').is_visible();assert len(req)==1
- page.locator('[data-bid="landing-seq"]').dispatch_event('pointerdown');assert len(req)==1
  page.screenshot(path=str(O/'tablet-running.png'))
  page.evaluate('window.scrollTo(0,document.body.scrollHeight)')
  assert page.locator('#seqCancel').bounding_box()['y']<1100
