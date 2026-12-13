@@ -436,11 +436,25 @@
   <div id="miningInfoList"><p class="mining-info-note">채광 정보를 불러오는 중입니다…</p></div>
   </div>
   <div id="msubRefine" hidden>
-    <p class="sub" style="font-size:12px;color:var(--dim);line-height:1.5">모든 정제 방식을 수율 높은 순으로 보여줍니다. ★ 최고 수율과 ⚡ 가장 빠름을 표시합니다. 시간당 가치는 쓰지 않습니다 — 정제는 맡겨 두고 나중에 판매하므로 판매가와 분리해서 봅니다. 정제 산출량은 32 SCU 원광 기준입니다.</p>
+    <fieldset class="filter-group"><legend>광물 (정제 전용 · 기본 해제)</legend>
+      <div class="check-row" id="subRefineMineralChecks"></div>
+    </fieldset>
+    <div class="mining-actions">
+      <button id="subRefineSelectAll" type="button">광물 전체 선택</button>
+      <button id="subRefineClearAll" type="button">광물 선택 해제</button>
+    </div>
+    <p class="sub" style="font-size:12px;color:var(--dim);line-height:1.5">위에서 체크한 광물의 모든 정제 방식을 수율 높은 순으로 보여줍니다. ★ 최고 수율과 ⚡ 가장 빠름을 표시합니다. 시간당 가치는 쓰지 않습니다 — 정제는 맡겨 두고 나중에 판매하므로 판매가와 분리해서 봅니다. 정제 산출량은 32 SCU 원광 기준입니다.</p>
     <div id="refineOnlyList"><p class="mining-info-note">정제 정보를 불러오는 중입니다…</p></div>
   </div>
   <div id="msubSell" hidden>
-    <p class="sub" style="font-size:12px;color:var(--dim);line-height:1.5">체크한 광물의 판매처 상위 가격만 보여줍니다. 가격은 변동될 수 있습니다.</p>
+    <fieldset class="filter-group"><legend>광물 (판매 전용 · 기본 해제)</legend>
+      <div class="check-row" id="subSellMineralChecks"></div>
+    </fieldset>
+    <div class="mining-actions">
+      <button id="subSellSelectAll" type="button">광물 전체 선택</button>
+      <button id="subSellClearAll" type="button">광물 선택 해제</button>
+    </div>
+    <p class="sub" style="font-size:12px;color:var(--dim);line-height:1.5">위에서 체크한 광물의 판매처 상위 가격만 보여줍니다. 가격은 변동될 수 있습니다.</p>
     <div id="sellOnlyList"><p class="mining-info-note">판매 정보를 불러오는 중입니다…</p></div>
   </div>
 </section>
@@ -1085,13 +1099,12 @@ function refiningRows(sortMode) {
   else rows.sort((a, b) => (Number(b.meth.yield_pct || 0) - Number(a.meth.yield_pct || 0)) || (Number(a.meth.time_h_per_32 || 0) - Number(b.meth.time_h_per_32 || 0)) || (Number(a.meth.fee_per_batch || 0) - Number(b.meth.fee_per_batch || 0)));
   return rows;
 }
-function selectedMiningMinerals() {
-  return checkedValues('miningMineralChecks');
+function selectedMiningMinerals(boxId) {
+  return new Set(checkedValues(boxId));
 }
 function drawSubMining() {
-  const minerals = new Set(selectedMiningMinerals());
-  drawRefineOnlyList('refineOnlyList', minerals, '채광 탭에서 광물을 체크하세요.');
-  drawSellOnlyList('sellOnlyList', minerals, '채광 탭에서 광물을 체크하세요.');
+  drawRefineOnlyList('refineOnlyList', selectedMiningMinerals('subRefineMineralChecks'), '위에서 광물을 체크하세요.');
+  drawSellOnlyList('sellOnlyList', selectedMiningMinerals('subSellMineralChecks'), '위에서 광물을 체크하세요.');
   const a = document.getElementById('msubMining');
   const b = document.getElementById('msubRefine');
   const c = document.getElementById('msubSell');
@@ -1201,6 +1214,8 @@ function fillChecks(id, values, labels, defaults) {
     cb.type = 'checkbox'; cb.value = v; cb.checked = defaults.includes(v);
     cb.addEventListener('change', () => {
       if (id === 'refineMineralChecks') drawRefineInfo();
+      else if (id === 'subRefineMineralChecks') drawSubMining();
+      else if (id === 'subSellMineralChecks') drawSubMining();
       else { drawMiningInfo(); drawSubMining(); }
     });
     label.append(cb, document.createTextNode(labels[v] || v));
@@ -1217,6 +1232,9 @@ function buildInfoFilters() {
   fillChecks('miningMineralChecks', minerals, {}, minerals);
   // 정제·판매 탭은 처음엔 아무것도 체크하지 않는다 (선택한 것만 표시).
   fillChecks('refineMineralChecks', minerals, {}, []);
+  // 정제·판매 하위 탭 전용 광물 선택: 기본 해제.
+  fillChecks('subRefineMineralChecks', minerals, {}, []);
+  fillChecks('subSellMineralChecks', minerals, {}, []);
 }
 function aggregatedLocations() {
   const methods = checkedValues('miningMethodChecks');
@@ -1355,6 +1373,22 @@ document.getElementById('miningSelectAll')?.addEventListener('click', () => {
 document.getElementById('miningClearAll')?.addEventListener('click', () => {
   document.querySelectorAll('#miningMineralChecks input[type="checkbox"]').forEach(e => { e.checked = false; });
   drawMiningInfo(); drawSubMining();
+});
+document.getElementById('subRefineSelectAll')?.addEventListener('click', () => {
+  document.querySelectorAll('#subRefineMineralChecks input[type="checkbox"]').forEach(e => { e.checked = true; });
+  drawSubMining();
+});
+document.getElementById('subRefineClearAll')?.addEventListener('click', () => {
+  document.querySelectorAll('#subRefineMineralChecks input[type="checkbox"]').forEach(e => { e.checked = false; });
+  drawSubMining();
+});
+document.getElementById('subSellSelectAll')?.addEventListener('click', () => {
+  document.querySelectorAll('#subSellMineralChecks input[type="checkbox"]').forEach(e => { e.checked = true; });
+  drawSubMining();
+});
+document.getElementById('subSellClearAll')?.addEventListener('click', () => {
+  document.querySelectorAll('#subSellMineralChecks input[type="checkbox"]').forEach(e => { e.checked = false; });
+  drawSubMining();
 });
 document.getElementById('refineSelectAll')?.addEventListener('click', () => {
   document.querySelectorAll('#refineMineralChecks input[type="checkbox"]').forEach(e => { e.checked = true; });
