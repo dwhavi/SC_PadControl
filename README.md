@@ -1,4 +1,4 @@
-# SC_PadControl
+# Sc_PadSupport
 
 Star Citizen용 PC 광물 오버레이 + 태블릿 입력 덱. 설치 프로그램 없이 Windows용 `Sc_PadSupport.exe` 하나로 실행합니다. 태블릿은 선택 사항이며, 광물 결과는 PC 게임 화면에만 표시합니다.
 
