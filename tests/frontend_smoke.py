@@ -82,8 +82,7 @@ with tempfile.TemporaryDirectory() as tmp, sync_playwright() as p:
  assert '체크하세요' in page.locator('#refineInfoList').text_content()
  page.evaluate("document.querySelectorAll('#refineMineralChecks input').forEach(e=>{e.checked=(e.value==='Quantainium');e.dispatchEvent(new Event('change',{bubbles:true}))})")
  page.wait_for_timeout(150)
- assert page.locator('.refine-table').count()>0
- assert 'Quantainium' in page.locator('#refineInfoList').text_content()
+ assert '수율' in page.locator('#refineInfoList').text_content() and 'Quantainium' in page.locator('#refineInfoList').text_content()
  before=len(requests)
  page.locator('#tabs button').nth(2).click();page.wait_for_timeout(100)
  assert len(requests)==before, '채광 정보 탭에서는 게임 입력이 전송되지 않아야 한다'
