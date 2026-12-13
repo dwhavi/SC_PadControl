@@ -53,14 +53,11 @@ class DeckTests(unittest.TestCase):
             self.assertEqual(self.client.post('/api/input',headers=self.headers,json={'type':'up','key':'u'}).status_code,200)
     def test_layout_defaults_no_paths(self):
         d=self.client.get('/api/layout').json()
-        self.assertEqual(len(d['pages']),6)
-        self.assertEqual(d['pages'][0]['id'],'mining-info')
-        self.assertEqual(d['pages'][1]['id'],'refine-info')
-        self.assertEqual(d['pages'][0]['buttons'],[])
+        self.assertEqual(len(d['pages']),4)
+        self.assertNotIn('mining-info', [p['id'] for p in d['pages']])
+        self.assertNotIn('refine-info', [p['id'] for p in d['pages']])
         self.assertNotIn('actionmaps_path',d)
         self.assertFalse(d['actionmaps_active'])
-    def mining_info_page(self, d):
-        return next(p for p in d['pages'] if p['id']=='mining-info')
     def mining_page(self, d):
         return next(p for p in d['pages'] if p['id']=='mining')
     def test_rebind(self):
