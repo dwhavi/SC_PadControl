@@ -23,7 +23,7 @@ jobs:
 
       - name: Build one-file exe
         run: |
-          pyinstaller --noconfirm --onefile --noconsole --name SC_PadControl `
+          pyinstaller --noconfirm --onefile --noconsole --name Sc_PadSupport `
             --collect-all rapidocr_onnxruntime --collect-all onnxruntime `
             --collect-all customtkinter `
             --add-data "signatures.json;." --add-data "minerals.json;." `
@@ -34,7 +34,7 @@ jobs:
       - name: Smoke test the exe on Windows
         shell: pwsh
         run: |
-          Start-Process .\dist\SC_PadControl.exe
+          Start-Process .\dist\Sc_PadSupport.exe
           Start-Sleep -Seconds 30
           try {
             $r = Invoke-WebRequest http://localhost:8377/ -UseBasicParsing
@@ -43,13 +43,13 @@ jobs:
             if ($l.StatusCode -ne 200) { throw "layout returned $($l.StatusCode)" }
             Write-Host "smoke OK, deck $($r.StatusCode), layout $($l.StatusCode)"
           } finally {
-            Get-Process SC_PadControl -ErrorAction SilentlyContinue | Stop-Process -Force
+            Get-Process Sc_PadSupport -ErrorAction SilentlyContinue | Stop-Process -Force
           }
 
       - name: Publish release
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v0.${{ github.run_number }}
-          name: SC_PadControl v0.${{ github.run_number }}
-          files: dist/SC_PadControl.exe
+          name: Sc_PadSupport v0.${{ github.run_number }}
+          files: dist/Sc_PadSupport.exe
           generate_release_notes: true

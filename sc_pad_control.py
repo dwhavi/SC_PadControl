@@ -1,9 +1,9 @@
-"""SC 도우미 (SC_PadControl) - 단일 파일 버전.
+"""SC 도우미 (Sc_PadSupport) - 단일 파일 버전.
 
 Star Citizen 광물 스캔 결과를 화면 위에 표시하는 로컬 오버레이.
 화면 캡처 + OCR만 사용. 게임 정책 및 안티치트 호환성은 보장하지 않습니다.
 
-실행: python sc_pad_control.py  (또는 빌드된 SC_PadControl.exe)
+실행: python sc_pad_control.py  (또는 빌드된 Sc_PadSupport.exe)
 """
 import asyncio
 import difflib
@@ -1537,7 +1537,7 @@ def create_app(state, cfg):
         instability: float | None = None
         mass: float | None = None
 
-    app = FastAPI(title="SC 도우미 (SC_PadControl) — Tablet Control Deck", docs_url=None, redoc_url=None)
+    app = FastAPI(title="SC 도우미 (Sc_PadSupport) — Tablet Control Deck", docs_url=None, redoc_url=None)
     pair_fails = {}
     pair_block = {}
 
