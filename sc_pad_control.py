@@ -1304,7 +1304,7 @@ def _resolved_deck_layout(cfg, overrides=None):
                 raise ValueError("v4 이상 레이아웃 필요")
     except Exception:
         return {"pages": [], "common_buttons": [], "error": "덱 파일을 확인하세요"}
-    # 채광 정보·정제는 SC 패드에서 보지 않는다. 피팅 시뮬레이터 채광도감에서 확인한다.
+    # 채광 정보·정제는 SC 패드에서 보지 않는다. SC Support 채광도감에서 확인한다.
     layout["pages"] = [p for p in layout.get("pages", []) if p.get("id") not in ("mining-info", "refine-info")]
     # Lift distribution controls even in existing customized v4 layouts.
     if "power_buttons" not in layout:
