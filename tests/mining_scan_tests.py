@@ -87,6 +87,18 @@ class MiningTests(unittest.TestCase):
   cap.reset_mock();self.assertIsNone(m.read_mining_signature(engine,cap,{},tracker,{},lambda:False));cap.grab.assert_not_called()
   engine.read_tokens.side_effect=RuntimeError('persistent')
   with self.assertRaises(RuntimeError):m.read_mining_signature(engine,cap,{},tracker,{},lambda:True)
+ def test_pad_toggle_does_not_touch_pc_screen_scan(self):
+  self.ping();self.cfg['scan_enabled']=False;self.cfg['capture_enabled']=False
+  with patch.object(m,'_game_focused',return_value=True),patch.object(m,'_start_mining_thread'):
+   self.assertEqual(self.client.post('/api/mining-scan',headers=self.headers,json={'enabled':True}).status_code,200)
+   self.assertFalse(self.cfg['scan_enabled']);self.assertFalse(self.cfg['capture_enabled'])
+   self.assertEqual(self.client.post('/api/mining-scan',headers=self.headers,json={'enabled':False}).status_code,200)
+   self.assertFalse(self.cfg['scan_enabled']);self.assertFalse(self.cfg['capture_enabled'])
+ def test_runner_stop_preserves_pc_screen_scan(self):
+  self.ping();self.cfg['scan_enabled']=True;m._mining_update(running=True,heartbeat=0)
+  with patch.object(m,'_game_focused',return_value=True),patch.object(m,'_combo_down') as down:
+   m._mining_runner(self.cfg);down.assert_not_called()
+  self.assertTrue(self.cfg['scan_enabled']);self.assertFalse(m._mining_status()['running'])
  def test_off_interrupts_five_second_wait(self):
   self.ping();m._mining_update(running=True,interval_ms=5000,heartbeat=time.monotonic())
   sent=threading.Event()

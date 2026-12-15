@@ -1228,9 +1228,6 @@ def _mining_runner(cfg):
     try:
         while not _MINING_ABORT.is_set():
             with _DECK_INPUT_LOCK:
-                if not cfg.get("scan_enabled",True):
-                    _mining_update(msg="PC 스캔 OFF · 중단")
-                    break
                 if _MINING_ABORT.is_set():
                     break
                 if time.monotonic()-_mining_status()["heartbeat"]>10:
@@ -1259,8 +1256,8 @@ def _mining_runner(cfg):
                     _mining_update(pulses=_mining_status()["pulses"]+1)
             deadline=cycle_started+_mining_status()["interval_ms"]/1000
             while time.monotonic()<deadline and not _MINING_ABORT.wait(min(.05,max(0,deadline-time.monotonic()))):
-                if not cfg.get("scan_enabled",True) or time.monotonic()-_mining_status()["heartbeat"]>10:
-                    _mining_update(msg="스캔 OFF 또는 패드 연결 끊김 · 중단")
+                if time.monotonic()-_mining_status()["heartbeat"]>10:
+                    _mining_update(msg="패드 연결 끊김 · 중단")
                     return
                 if not _game_focused():
                     _mining_update(msg="게임 포커스 이탈로 스캔 중단")
@@ -1268,7 +1265,7 @@ def _mining_runner(cfg):
     except Exception as e:
         _mining_update(msg="스캔 입력 실패: "+str(e))
     finally:
-        cfg["scan_enabled"]=False
+        # 핑 스레드가 어떤 이유로 끝나도 PC 측 화면 스캔 설정은 그대로 둔다.
         _mining_update(running=False,region=None,tracking="중단")
         _MINING_ABORT.clear()
 
@@ -1722,9 +1719,9 @@ def create_app(state, cfg):
         if deny is not None:
             return deny
         if not body.enabled:
+            # 패드 스캔 OFF는 핑 전송만 멈춘다. PC 측 화면 스캔(OCR) 스위치나
+            # 오버레이 표시 상태는 건드리지 않는다.
             _MINING_ABORT.set()
-            cfg["scan_enabled"]=False
-            state.clear()
             _mining_update(msg="중단 요청")
             return {"ok":True}
         if not 1000 <= body.interval_ms <= 30000:
@@ -1743,10 +1740,9 @@ def create_app(state, cfg):
                 return JSONResponse({"msg":"스캔 핑 키 지정 필요"},status_code=400)
             _MINING_ABORT.clear()
             _MINING_GENERATION+=1
-            cfg["capture_enabled"]=True
-            cfg["scan_enabled"]=True
+            # 패드 스캔은 핑 전송만 담당한다. PC 측 화면 스캔(capture/scan_enabled)
+            # 설정을 바꾸지 않는다.
             _mining_update(running=True,interval_ms=body.interval_ms,pulses=0,msg="",region=None,tracking="중앙 HUD 탐색 중",heartbeat=time.monotonic())
-            state.clear()
             try:
                 _start_mining_thread(cfg)
             except RuntimeError:
